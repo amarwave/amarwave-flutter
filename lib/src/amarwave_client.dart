@@ -61,7 +61,9 @@ class AmarWave extends EventEmitter {
   /// Open the WebSocket. No-op if already connected/connecting.
   void connect() {
     if (state == AmarWaveState.connecting ||
-        state == AmarWaveState.connected) return;
+        state == AmarWaveState.connected) {
+      return;
+    }
     _intentional = false;
     _openSocket();
   }
