@@ -2,6 +2,10 @@
 
 All notable changes to the AmarWave Dart/Flutter SDK will be documented in this file.
 
+## 1.0.5
+
+- Maintenance release. No API changes.
+
 ## 1.0.4
 
 - Fix: `publish()` now correctly uses `https://` for the cloud cluster — port 443
