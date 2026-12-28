@@ -188,6 +188,40 @@ aw.connection.bind('failed', (_) => print('Max retries exceeded'));
 aw.bind('error', (err) => print('Error: $err'));
 ```
 
+## Beams: push notifications
+
+Notifications arrive also when the app is closed. They go through your own Firebase project. First upload its key file in the AmarWave dashboard under **Beams**; the [guide](https://amarwave.com/docs/beams-phones) shows each step.
+
+```dart
+class PhoneStorage implements BeamsStorage {
+  @override
+  Future<String?> read(String key) async =>
+      (await SharedPreferences.getInstance()).getString(key);
+
+  @override
+  Future<void> write(String key, String? value) async {
+    final prefs = await SharedPreferences.getInstance();
+    value == null ? await prefs.remove(key) : await prefs.setString(key, value);
+  }
+}
+
+final aw    = AmarWave(const AmarWaveConfig(appKey: 'YOUR_APP_KEY'));
+final beams = aw.beams(storage: PhoneStorage());
+
+await FirebaseMessaging.instance.requestPermission();
+final token = await FirebaseMessaging.instance.getToken();
+if (token != null) {
+  await beams.start(token, Platform.isIOS ? 'ios' : 'android');
+  await beams.addInterest('news');
+}
+
+// Link the phone to a user. Your server confirms it.
+// aw.beams(storage: ..., authEndpoint: 'https://your-site.com/beams/auth', authHeaders: {'Authorization': 'Bearer $login'})
+// await beams.setUser('user-123');
+```
+
+Call `start` each time the app starts, and when Firebase gives a new token. Send from your server, never from the app.
+
 ## Disconnect
 
 ```dart

@@ -21,6 +21,7 @@
 library amarwave;
 
 export 'src/amarwave_client.dart';
+export 'src/beams.dart';
 export 'src/channel.dart';
 export 'src/config.dart';
 export 'src/connection.dart';

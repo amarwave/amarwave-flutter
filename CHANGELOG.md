@@ -2,6 +2,10 @@
 
 All notable changes to the AmarWave Dart/Flutter SDK will be documented in this file.
 
+## 1.2.0
+
+- New: Beams, push notifications for your app through your own Firebase project. See `aw.beams()`.
+
 ## 1.1.1
 
 - Fix: TLS (`wss://` and `https://`) is now on by default. Before, a client without `forceTLS: true` tried plain `ws://` and could not connect to amarwave.com.

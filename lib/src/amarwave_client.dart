@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:http/http.dart' as http;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import 'beams.dart';
 import 'channel.dart';
 import 'config.dart';
 import 'connection.dart';
@@ -129,20 +130,33 @@ class AmarWave extends EventEmitter {
     return _httpPublish(channelName, event, data);
   }
 
+  /// Push notifications for this app. Create it once and keep it.
+  ///
+  /// [storage] remembers the device. [authEndpoint] is the full address on your
+  /// server that confirms the user, needed for [Beams.setUser]; [authHeaders]
+  /// go with it, such as the login token of the user.
+  Beams beams({
+    required BeamsStorage storage,
+    String? authEndpoint,
+    Map<String, String> authHeaders = const {},
+  }) =>
+      Beams(_apiOrigin, _cfg.appKey, storage, authEndpoint, authHeaders);
+
   // ── HTTP publish ───────────────────────────────────────────────────────────
+
+  String get _apiOrigin {
+    final apiPort = _cfg.resolvedApiPort;
+    // Port 443 implies HTTPS regardless of forceTLS (cloud cluster resolves to 443)
+    final useTLS = _cfg.resolvedApiTLS || apiPort == 443;
+    final portStr = apiPort == (useTLS ? 443 : 80) ? '' : ':$apiPort';
+    return '${useTLS ? 'https' : 'http'}://${_cfg.resolvedApiHost}$portStr';
+  }
 
   /// @internal Called by Channel.publish() and aw.publish().
   Future<bool> _httpPublish(
       String channelName, String event, dynamic data) async {
     final c = _cfg;
-    final apiPort = c.resolvedApiPort;
-    // Port 443 implies HTTPS regardless of forceTLS (cloud cluster resolves to 443)
-    final useTLS = c.resolvedApiTLS || apiPort == 443;
-    final proto = useTLS ? 'https' : 'http';
-    final defaultApiPort = useTLS ? 443 : 80;
-    final portStr = apiPort == defaultApiPort ? '' : ':$apiPort';
-    final url = Uri.parse(
-        '$proto://${c.resolvedApiHost}$portStr${c.apiPath}');
+    final url = Uri.parse('$_apiOrigin${c.apiPath}');
 
     try {
       final res = await http.post(
