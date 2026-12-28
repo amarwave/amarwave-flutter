@@ -57,7 +57,7 @@ class FakeServer {
         device = {'device_id': id, 'token': 'secret', 'user_id': '', 'interests': <String>[]};
         devices[id] = device;
       }
-      device!['fcm'] = '${req['platform']}:${req['fcm_token']}';
+      device['fcm'] = '${req['platform']}:${req['fcm_token']}';
       return (200, {'data': {...view(device), if (!known) 'token': 'secret'}});
     }
     final device = devices[parts[1]];
