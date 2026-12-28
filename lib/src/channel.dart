@@ -1,8 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'event_emitter.dart';
 
 typedef _HttpPublish = Future<bool> Function(
+    String channel, String event, dynamic data);
+
+typedef _SendClientEvent = bool Function(
     String channel, String event, dynamic data);
 
 class _QueuedPublish {
@@ -31,10 +35,14 @@ class AmarWaveChannel extends EventEmitter {
   bool isSubscribed = false;
 
   final _HttpPublish _httpPublish;
+  final _SendClientEvent _sendClientEvent;
   final List<_QueuedPublish> _queue = [];
 
   /// @internal
-  AmarWaveChannel(this.name, this._httpPublish);
+  AmarWaveChannel(this.name, this._httpPublish, this._sendClientEvent);
+
+  /// @internal The last event received, or where the subscription started.
+  String? lastEventId;
 
   /// Publish an event to this channel via the HTTP API.
   ///
@@ -59,6 +67,26 @@ class AmarWaveChannel extends EventEmitter {
 
   /// Alias for [publish]. Kept for Pusher-compatible API.
   Future<bool> trigger(String event, dynamic data) => publish(event, data);
+
+  /// Send an event straight to the others on this `private-` or `presence-`
+  /// channel, for example "is typing". Needs no App Secret. You do not get your
+  /// own event, and it is not sent again after a reconnect.
+  ///
+  /// The name gets `client-` in front if it is not there yet, so the others
+  /// bind `client-typing` here. Returns `false` when not subscribed.
+  ///
+  /// ```dart
+  /// ch.sendClientEvent('typing', {'name': 'Ali'});
+  /// ```
+  bool sendClientEvent(String event, [dynamic data = const {}]) {
+    if (!name.startsWith('private-') && !name.startsWith('presence-')) {
+      throw StateError(
+          'Client events work only on private- and presence- channels');
+    }
+    if (!isSubscribed) return false;
+    return _sendClientEvent(
+        name, event.startsWith('client-') ? event : 'client-$event', data);
+  }
 
   /// @internal Called when subscription_succeeded arrives.
   void flushQueue() {
@@ -89,14 +117,25 @@ class AmarWavePresenceChannel extends AmarWaveChannel {
   /// All currently subscribed members, keyed by their `user_id`.
   final Map<String, dynamic> members = {};
 
-  /// The current user's presence data (set when subscription is confirmed).
+  /// You, as your server signed it: `{'user_id': ..., 'user_info': ...}`.
   Map<String, dynamic>? me;
 
   /// Number of members currently subscribed to this channel.
   int get memberCount => members.length;
 
   /// @internal
-  AmarWavePresenceChannel(super.name, super.httpPublish);
+  AmarWavePresenceChannel(super.name, super.httpPublish, super.sendClientEvent);
+
+  /// @internal Reads who this user is from the signed channel_data.
+  void setMe(dynamic channelData) {
+    if (channelData is! String) return;
+    try {
+      final d = jsonDecode(channelData) as Map<String, dynamic>;
+      me = {'user_id': d['user_id'].toString(), 'user_info': d['user_info']};
+    } catch (_) {
+      // The server will refuse it.
+    }
+  }
 
   @override
   void fireEvent(String event, [dynamic data]) {
@@ -129,5 +168,10 @@ class AmarWavePresenceChannel extends AmarWaveChannel {
         }
     }
     super.fireEvent(event, data);
+    if (event == 'amarwave_internal:member_added') {
+      super.fireEvent('member_added', data);
+    } else if (event == 'amarwave_internal:member_removed') {
+      super.fireEvent('member_removed', data);
+    }
   }
 }

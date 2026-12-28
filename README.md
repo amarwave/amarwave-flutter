@@ -90,14 +90,21 @@ lobby.bind('subscribed', (_) {
   print('All members: ${lobby.members}');
 });
 
-lobby.bind('amarwave_internal:member_added', (data) {
-  print('Joined: $data');
+lobby.bind('member_added', (member) {
+  print('Joined: ${member['user_id']}');
 });
 
-lobby.bind('amarwave_internal:member_removed', (data) {
-  print('Left: $data');
+lobby.bind('member_removed', (member) {
+  print('Left: ${member['user_id']}');
 });
+
+lobby.sendClientEvent('typing', {'on': true});
+lobby.bind('client-typing', (data) => print(data));
 ```
+
+`sendClientEvent` sends to the other members without your server. It works on `private-` and `presence-` channels and gives `false` when you are not subscribed yet.
+
+After a lost connection the package joins your channels again and gets the events it missed. AmarWave keeps about the last 500 events of a channel, for up to 24 hours.
 
 ## Publishing Events
 

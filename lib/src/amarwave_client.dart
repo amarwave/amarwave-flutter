@@ -93,9 +93,9 @@ class AmarWave extends EventEmitter {
 
     final AmarWaveChannel ch;
     if (channelName.startsWith('presence-')) {
-      ch = AmarWavePresenceChannel(channelName, _httpPublish);
+      ch = AmarWavePresenceChannel(channelName, _httpPublish, _sendClientEvent);
     } else {
-      ch = AmarWaveChannel(channelName, _httpPublish);
+      ch = AmarWaveChannel(channelName, _httpPublish, _sendClientEvent);
     }
     _channels[channelName] = ch;
 
@@ -179,7 +179,7 @@ class AmarWave extends EventEmitter {
     final defaultPort = useTLS ? 443 : 80;
     final portStr = port == defaultPort ? '' : ':$port';
     return Uri.parse(
-        '$scheme://${c.resolvedWsHost}$portStr${c.wsPath}?app_key=${Uri.encodeQueryComponent(c.appKey)}');
+        '$scheme://${c.resolvedWsHost}$portStr${c.wsPath}?app_key=${Uri.encodeQueryComponent(c.appKey)}&members=1');
   }
 
   void _openSocket() {
@@ -257,6 +257,7 @@ class AmarWave extends EventEmitter {
           final ch = _channels[channelName];
           if (ch != null) {
             ch.isSubscribed = true;
+            ch.lastEventId ??= msg['id'] as String?;
             ch.fireEvent('subscribed', data);
             ch.fireEvent('amarwave_internal:subscription_succeeded', data);
             ch.flushQueue();
@@ -268,9 +269,15 @@ class AmarWave extends EventEmitter {
           _channels[channelName]?.fireEvent('error', data);
         }
 
+      case 'amarwave_internal:member_added':
+      case 'amarwave_internal:member_removed':
+        _channels[channelName]?.fireEvent(event, data);
+
       default:
-        if (channelName != null && _channels.containsKey(channelName)) {
-          _channels[channelName]!.fireEvent(event, data);
+        final ch = _channels[channelName];
+        if (ch != null) {
+          ch.lastEventId = msg['id'] as String? ?? ch.lastEventId;
+          ch.fireEvent(event, data);
         }
         // Bubble to instance listeners
         emit(event, {'channel': channelName, 'data': data});
@@ -330,7 +337,7 @@ class AmarWave extends EventEmitter {
             secret, '${socketId ?? ''}:$name:$cd');
         data['auth'] = '${_cfg.appKey}:$sig';
         data['channel_data'] = cd;
-        _rawSend({'event': 'amarwave:subscribe', 'data': data});
+        _sendSubscribe(ch, data);
       } else {
         _serverAuth(ch, data);
       }
@@ -340,13 +347,26 @@ class AmarWave extends EventEmitter {
         final sig = aw_crypto.hmacSHA256(
             secret, '${socketId ?? ''}:$name');
         data['auth'] = '${_cfg.appKey}:$sig';
-        _rawSend({'event': 'amarwave:subscribe', 'data': data});
+        _sendSubscribe(ch, data);
       } else {
         _serverAuth(ch, data);
       }
     } else {
-      _rawSend({'event': 'amarwave:subscribe', 'data': data});
+      _sendSubscribe(ch, data);
     }
+  }
+
+  void _sendSubscribe(AmarWaveChannel ch, Map<String, dynamic> data) {
+    // After a reconnect the server first sends what this channel missed.
+    if (ch.lastEventId != null) data['last_event_id'] = ch.lastEventId;
+    if (ch is AmarWavePresenceChannel) ch.setMe(data['channel_data']);
+    _rawSend({'event': 'amarwave:subscribe', 'data': data});
+  }
+
+  bool _sendClientEvent(String channel, String event, dynamic data) {
+    if (state != AmarWaveState.connected) return false;
+    _rawSend({'event': event, 'channel': channel, 'data': data});
+    return true;
   }
 
   void _serverAuth(
@@ -372,7 +392,7 @@ class AmarWave extends EventEmitter {
       }
       final json = jsonDecode(res.body) as Map<String, dynamic>;
       data.addAll(json.map((k, v) => MapEntry(k, v)));
-      _rawSend({'event': 'amarwave:subscribe', 'data': data});
+      _sendSubscribe(ch, data);
     }).catchError((e) {
       ch.fireEvent('error', 'Auth request failed: $e');
     });

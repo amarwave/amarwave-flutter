@@ -32,4 +32,49 @@ void main() {
     emitter.emit('message', 'again');
     expect(got, hasLength(2));
   });
+
+  test('a presence channel keeps the member list', () {
+    final ch = AmarWavePresenceChannel(
+        'presence-room', (_, __, ___) async => true, (_, __, ___) => true);
+    final log = <String>[];
+    ch.bind('member_added', (m) => log.add('+${m['user_id']} ${ch.memberCount}'));
+    ch.bind('member_removed', (m) => log.add('-${m['user_id']} ${ch.memberCount}'));
+
+    ch.setMe('{"user_id":7,"user_info":{"name":"Me"}}');
+    ch.fireEvent('subscribed', {
+      'presence': {
+        'count': 1,
+        'ids': ['7'],
+        'hash': {'7': null},
+      },
+    });
+    expect(ch.me!['user_id'], '7');
+    expect(ch.members.containsKey('7'), isTrue);
+
+    ch.fireEvent('amarwave_internal:member_added', {
+      'user_id': 'ali',
+      'user_info': {'name': 'Ali'},
+    });
+    ch.fireEvent('amarwave_internal:member_removed', {'user_id': 'ali'});
+    expect(log, ['+ali 2', '-ali 1']);
+  });
+
+  test('client events need a private or presence subscription', () {
+    final sent = <String>[];
+    AmarWaveChannel make(String name) =>
+        AmarWaveChannel(name, (_, __, ___) async => true, (channel, event, data) {
+          sent.add('$channel $event $data');
+          return true;
+        });
+    final ch = make('private-room');
+    expect(ch.sendClientEvent('typing'), isFalse);
+    ch.isSubscribed = true;
+    expect(ch.sendClientEvent('typing', {'on': true}), isTrue);
+    expect(ch.sendClientEvent('client-stop'), isTrue);
+    expect(sent, [
+      'private-room client-typing {on: true}',
+      'private-room client-stop {}',
+    ]);
+    expect(() => make('chat').sendClientEvent('typing'), throwsStateError);
+  });
 }
