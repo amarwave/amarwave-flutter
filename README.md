@@ -48,7 +48,7 @@ void main() {
 | `appKey` | `String` | required | Your AmarWave application key |
 | `cluster` | `String?` | `null` | Named cluster — auto-resolves host/port (`'default'`, `'eu'`, `'us'`, `'ap1'`, `'ap2'`) |
 | `appSecret` | `String?` | `null` | App secret for client-side HMAC auth |
-| `forceTLS` | `bool` | `false` | Force wss:// and https:// |
+| `forceTLS` | `bool` | `true` | Use `wss://` and `https://`. Off by default only for a [local server](#local-development) |
 | `authEndpoint` | `String` | `'/broadcasting/auth'` | Server-side auth endpoint |
 | `authHeaders` | `Map<String,String>` | `{}` | Extra auth request headers |
 | `reconnectDelay` | `Duration` | `1s` | Base reconnect delay |
@@ -57,6 +57,57 @@ void main() {
 | `activityTimeout` | `Duration` | `120s` | Ping inactivity timeout |
 | `pongTimeout` | `Duration` | `30s` | Pong wait timeout |
 | `disableStats` | `bool` | `false` | Disable usage stats in pings |
+
+## Local development
+
+TLS (`wss://` and `https://`) is on by default. So this code works the same on `localhost` and in production:
+
+```dart
+final aw = AmarWave(const AmarWaveConfig(appKey: 'YOUR_APP_KEY', cluster: 'default'));
+```
+
+What counts is the server that you connect to, not where your app runs. TLS is off by default only for a server on your own PC or network:
+
+- `localhost`, and names that end with `.localhost`
+- `127.x.x.x` and `::1`
+- `10.x.x.x`, `172.16.x.x` to `172.31.x.x` and `192.168.x.x`
+
+```dart
+final aw = AmarWave(const AmarWaveConfig(
+  appKey: 'YOUR_APP_KEY',
+  wsHost: '10.0.2.2', // your PC, seen from the Android emulator
+  wsPort: 3001,
+));
+```
+
+For any other server without TLS, also a name like `mypc.local`, set `forceTLS: false`. Your own `true` or `false` always wins.
+
+iOS and Android have their own rules for a local server without TLS. Flutter's documentation says that they are not used for connections that Dart opens itself. If your app still cannot connect, allow it like this:
+
+**iOS** has its own rule. Its App Transport Security blocks plain connections, and since iOS 17 also those to IP addresses. Add this to `Info.plist`:
+
+```xml
+<key>NSAppTransportSecurity</key>
+<dict>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+</dict>
+```
+
+**Android** blocks plain connections by default from Android 9 (API level 28). Allow only your PC. Make `res/xml/network_security_config.xml`:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>
+```
+
+Then add `android:networkSecurityConfig="@xml/network_security_config"` to `<application>` in `AndroidManifest.xml`. In the Android emulator, `10.0.2.2` is your PC. For a real phone, write the network address of your PC.
+
+An app that connects to amarwave.com needs none of this.
 
 ## Channel Types
 

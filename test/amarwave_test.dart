@@ -77,4 +77,22 @@ void main() {
     ]);
     expect(() => make('chat').sendClientEvent('typing'), throwsStateError);
   });
+
+  test('TLS is on by default, and off only for a local server', () {
+    List<bool> tls(AmarWaveConfig c) => [c.forceTLS, c.resolvedApiTLS];
+    const on = [true, true];
+    const off = [false, false];
+    expect(tls(const AmarWaveConfig(appKey: 'k', cluster: 'default')), on);
+    expect(tls(const AmarWaveConfig(appKey: 'k', cluster: 'local')), off);
+    for (final host in ['localhost', 'app.localhost', '127.0.0.1', '127.8.8.8', '::1', '10.0.2.2', '192.168.1.5', '172.16.0.9', '172.31.255.1']) {
+      expect(tls(AmarWaveConfig(appKey: 'k', wsHost: host)), off, reason: host);
+      expect(tls(AmarWaveConfig(appKey: 'k', wsHost: host, forceTLS: true)), on, reason: host);
+    }
+    for (final host in ['realtime.example.com', '172.15.0.1', '172.32.0.1', '11.0.0.1', '192.169.1.1', '10.example.com', 'localhost.example.com', '10.0.0.1.example.com']) {
+      expect(tls(AmarWaveConfig(appKey: 'k', wsHost: host)), on, reason: host);
+      expect(tls(AmarWaveConfig(appKey: 'k', wsHost: host, forceTLS: false)), off, reason: host);
+    }
+    expect(tls(const AmarWaveConfig(appKey: 'k', cluster: 'default', forceTLS: false)), off);
+    expect(tls(const AmarWaveConfig(appKey: 'k', cluster: 'default', apiHost: 'localhost')), [true, false]);
+  });
 }

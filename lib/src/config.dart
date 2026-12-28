@@ -24,6 +24,23 @@ const Map<String, _ClusterEntry> _clusters = {
   'ap2':     _ClusterEntry('amarwave.com', 80, 443, 'amarwave.com', 443),
 };
 
+// ─── Local server ─────────────────────────────────────────────────────────────
+
+/// 10.x.x.x, 127.x.x.x, 172.16.x.x to 172.31.x.x and 192.168.x.x
+final _localIPv4 = RegExp(
+    r'^((10|127)(\.\d{1,3}){3}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2}|192\.168(\.\d{1,3}){2})$');
+
+/// True for a server on the developer's own PC or local network. TLS is off by
+/// default only for these. Looks at the text of the host and makes no DNS lookup.
+bool _isLocalServer(String? cluster, String host) {
+  final h = host.toLowerCase().replaceAll(RegExp(r'^\[|\]$'), '');
+  return cluster?.toLowerCase() == 'local' ||
+      h == 'localhost' ||
+      h.endsWith('.localhost') ||
+      h == '::1' ||
+      _localIPv4.hasMatch(h);
+}
+
 // ─── AmarWaveConfig ───────────────────────────────────────────────────────────
 
 /// Configuration for the AmarWave WebSocket client.
@@ -79,8 +96,17 @@ class AmarWaveConfig {
   /// WebSocket upgrade path. Default: `'/ws'`.
   final String wsPath;
 
-  /// Force WSS (secure WebSocket) and HTTPS. Default: `false`.
-  final bool forceTLS;
+  final bool? _forceTLS;
+
+  /// Whether to use `wss://` and `https://`.
+  ///
+  /// Default: `true`. It is `false` by default only for a local server
+  /// (`localhost` or a private network IP address).
+  bool get forceTLS => _forceTLS ?? !_isLocalServer(cluster, resolvedWsHost);
+
+  /// Whether the HTTP API uses `https://`. Follows [forceTLS] when it is set.
+  bool get resolvedApiTLS =>
+      _forceTLS ?? !_isLocalServer(cluster, resolvedApiHost);
 
   /// Server-side channel authentication endpoint URL.
   /// Required for private- and presence- channels when [appSecret] is not set.
@@ -119,7 +145,7 @@ class AmarWaveConfig {
     this.apiPort = 8000,
     this.apiPath = '/api/v1/trigger',
     this.wsPath = '/ws',
-    this.forceTLS = false,
+    bool? forceTLS,
     this.authEndpoint = '/broadcasting/auth',
     this.authHeaders = const {},
     this.reconnectDelay = const Duration(seconds: 1),
@@ -128,7 +154,7 @@ class AmarWaveConfig {
     this.activityTimeout = const Duration(seconds: 120),
     this.pongTimeout = const Duration(seconds: 30),
     this.disableStats = false,
-  });
+  }) : _forceTLS = forceTLS;
 
   // ── Resolved accessors ────────────────────────────────────────────────────
 

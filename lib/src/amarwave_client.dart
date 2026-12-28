@@ -137,7 +137,7 @@ class AmarWave extends EventEmitter {
     final c = _cfg;
     final apiPort = c.resolvedApiPort;
     // Port 443 implies HTTPS regardless of forceTLS (cloud cluster resolves to 443)
-    final useTLS = c.forceTLS || apiPort == 443;
+    final useTLS = c.resolvedApiTLS || apiPort == 443;
     final proto = useTLS ? 'https' : 'http';
     final defaultApiPort = useTLS ? 443 : 80;
     final portStr = apiPort == defaultApiPort ? '' : ':$apiPort';
