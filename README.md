@@ -223,6 +223,21 @@ if (token != null) {
 
 Call `start` each time the app starts, and when Firebase gives a new token. Send from your server, never from the app.
 
+### See who opened a notification
+
+The dashboard shows how many people opened each notification when your app tells it:
+
+```dart
+// The app was in the background
+FirebaseMessaging.onMessageOpenedApp.listen((message) => beams.opened(message.data));
+// The tap started the app
+final message = await FirebaseMessaging.instance.getInitialMessage();
+if (message != null) beams.opened(message.data);
+
+// Optional, Android: a notification that arrived while the app is open
+FirebaseMessaging.onMessage.listen((message) => beams.delivered(message.data));
+```
+
 ## Disconnect
 
 ```dart

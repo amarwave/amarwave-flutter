@@ -118,6 +118,15 @@ class Beams {
         }
       });
 
+  /// Tell AmarWave that somebody opened a notification, for the report in the
+  /// dashboard. Pass the `data` of the Firebase message. It never fails, and
+  /// does nothing with a message that is not from AmarWave.
+  Future<void> opened(Map<String, dynamic> data) => _report(data, 'opened');
+
+  /// Tell AmarWave that a notification arrived. Only for Android, where the app
+  /// can see this; AmarWave does not count it for iPhones.
+  Future<void> delivered(Map<String, dynamic> data) => _report(data, 'delivered');
+
   /// Stop notifications and forget this device.
   Future<void> stop() => _run(() async {
         final saved = await _load();
@@ -131,6 +140,16 @@ class Beams {
       });
 
   // ── Internal ───────────────────────────────────────────────────────────────
+
+  Future<void> _report(Map<String, dynamic> data, String event) async {
+    final report = data['amarwave_report'];
+    if (report is! String || report.isEmpty) return;
+    try {
+      await _post('/reports', {'report': report, 'event': event});
+    } on BeamsException {
+      // Offline: a report is not worth an error.
+    }
+  }
 
   Future<_Saved> _save(_Saved? saved, String fcmToken, String platform) async {
     final device = await _post('/devices', {

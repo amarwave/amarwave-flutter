@@ -26,6 +26,7 @@ class FakeServer {
   final devices = <String, Map<String, dynamic>>{};
   int next = 1;
   int calls = 0;
+  final reports = <String>[];
 
   FakeServer(this.http) {
     http.listen((request) async {
@@ -48,6 +49,10 @@ class FakeServer {
           : (404, {});
     }
     expect(req['app_key'], 'KEY');
+    if (path == '/api/v1/beams/browser/reports') {
+      reports.add('${req['report']} ${req['event']}');
+      return req['report'] == 'wrong' ? (400, {'message': 'the report code is not valid'}) : (200, {});
+    }
     final parts = path.replaceFirst('/api/v1/beams/browser/devices', '').split('/');
     if (parts.length == 1) {
       var device = devices[req['device_id']];
@@ -135,5 +140,11 @@ void main() {
     await again.stop();
     expect(await again.state, isNull);
     expect(server.devices, isEmpty);
+
+    await again.opened({'amarwave_report': 'c1', 'url': '/inbox'});
+    await again.delivered({'amarwave_report': 'c1'});
+    await again.opened({'amarwave_report': 'wrong'});
+    await again.opened({'url': '/from-somebody-else'});
+    expect(server.reports, ['c1 opened', 'c1 delivered', 'wrong opened']);
   });
 }
