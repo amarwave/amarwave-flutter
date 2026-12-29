@@ -245,6 +245,29 @@ Listen to every event on a channel:
 ch.bindGlobal((event, data) => print('Event: $event, Data: $data'));
 ```
 
+## Send to one user
+
+```dart
+aw.user.bind('signed_in', (user) => print('Signed in ${user['id']}'));
+aw.user.bind('new-order', (order) => print(order));
+aw.user.bind('error', (message) => print('Sign-in failed: $message'));
+aw.signin();
+```
+
+The sign-in uses `userAuthEndpoint` in `AmarWaveConfig`, a full address on your server, with `authHeaders`. Your server answers with `{"auth": "...", "user_data": "..."}`; the AmarWave server packages make this for you with `authenticateUser`. See [Users](https://amarwave.com/docs/users).
+
+After a reconnect the package signs in again and gets the events it missed. Use `aw.connect()` to come back after your server disconnected the user.
+
+## Cache channels
+
+Put `cache-` in front of a channel name, or `private-cache-` and `presence-cache-`. AmarWave keeps the last event for 30 minutes, and a new subscriber gets it at once. If there is none, you get `cache_miss`.
+
+```dart
+final price = aw.subscribe('cache-price');
+price.bind('update', (data) => print(data));
+price.bind('cache_miss', (_) => print('No price yet'));
+```
+
 ## Server-Side Auth Endpoint
 
 For private/presence channels in production, implement an auth endpoint on your backend:

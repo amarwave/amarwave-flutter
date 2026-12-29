@@ -11,6 +11,10 @@ import 'config.dart';
 import 'connection.dart';
 import 'crypto.dart' as aw_crypto;
 import 'event_emitter.dart';
+import 'user.dart';
+
+/// Close code of the server after it disconnected the user.
+const _userDisconnected = 4009;
 
 /// AmarWave real-time WebSocket client.
 ///
@@ -35,7 +39,12 @@ class AmarWave extends EventEmitter {
   /// [AmarWaveConnection.socketId], and lets you bind lifecycle events.
   late final AmarWaveConnection connection;
 
+  /// The signed-in user. See [signin].
+  final AmarWaveUser user = AmarWaveUser();
+
   // ── Private ────────────────────────────────────────────────────────────────
+
+  bool _signin = false;
 
   final AmarWaveConfig _cfg;
 
@@ -76,6 +85,8 @@ class AmarWave extends EventEmitter {
     _ws?.sink.close(1000, 'user');
     _wsSub?.cancel();
     _ws = null;
+    socketId = null;
+    user.left();
     _setState(AmarWaveState.disconnected);
   }
 
@@ -128,6 +139,23 @@ class AmarWave extends EventEmitter {
   /// ```
   Future<bool> publish(String channelName, String event, dynamic data) {
     return _httpPublish(channelName, event, data);
+  }
+
+  /// Say which user is on this connection. Your server at
+  /// [AmarWaveConfig.userAuthEndpoint] confirms it. After a reconnect it is done
+  /// again. Auto-connects if needed.
+  ///
+  /// ```dart
+  /// aw.user.bind('new-order', (order) => print(order));
+  /// aw.signin();
+  /// ```
+  void signin() {
+    _signin = true;
+    if (state != AmarWaveState.connected) {
+      connect();
+    } else if (user.id == null) {
+      _doSignin();
+    }
   }
 
   /// Push notifications for this app. Create it once and keep it.
@@ -237,6 +265,12 @@ class AmarWave extends EventEmitter {
     _handleMessage(msg);
   }
 
+  /// The channel of a message, also the one with the events for the user.
+  AmarWaveChannel? _channelOf(String? name) {
+    final own = user.channel;
+    return _channels[name] ?? (own != null && own.name == name ? own : null);
+  }
+
   void _handleMessage(Map<String, dynamic> msg) {
     final event = msg['event'] as String? ?? '';
     final channelName = msg['channel'] as String?;
@@ -255,12 +289,29 @@ class AmarWave extends EventEmitter {
             ch.isSubscribed = false;
             _doSubscribe(ch);
           }
+          if (_signin) _doSignin();
         }
+
+      case 'amarwave:signin_success':
+        final signed = jsonDecode((data as Map)['user_data'] as String);
+        _doSubscribe(user.signedIn(signed as Map<String, dynamic>,
+            (name) => AmarWaveChannel(name, _httpPublish, _sendClientEvent)));
+
+      case 'amarwave:cache_miss':
+        _channelOf(channelName)?.fireEvent('cache_miss');
+
+      case 'amarwave:disconnected':
+        // The server closed the connections of this user: do not come back.
+        if (data is Map && data['code'] == _userDisconnected) {
+          _intentional = true;
+        }
+        emit(event, {'channel': channelName, 'data': data});
 
       case 'amarwave:error':
         final errMsg = data is Map
             ? (data['message'] as String? ?? 'Server error')
             : data?.toString() ?? 'Server error';
+        if (errMsg.startsWith('user sign-in')) user.emit('error', errMsg);
         _onError(Exception(errMsg));
 
       case 'amarwave:pong':
@@ -268,7 +319,7 @@ class AmarWave extends EventEmitter {
 
       case 'amarwave_internal:subscription_succeeded':
         if (channelName != null) {
-          final ch = _channels[channelName];
+          final ch = _channelOf(channelName);
           if (ch != null) {
             ch.isSubscribed = true;
             ch.lastEventId ??= msg['id'] as String?;
@@ -288,7 +339,7 @@ class AmarWave extends EventEmitter {
         _channels[channelName]?.fireEvent(event, data);
 
       default:
-        final ch = _channels[channelName];
+        final ch = _channelOf(channelName);
         if (ch != null) {
           ch.lastEventId = msg['id'] as String? ?? ch.lastEventId;
           ch.fireEvent(event, data);
@@ -307,6 +358,8 @@ class AmarWave extends EventEmitter {
   void _onClose() {
     _clearTimers();
     socketId = null;
+    user.left();
+    if (_ws?.closeCode == _userDisconnected) _intentional = true;
     for (final ch in _channels.values) {
       ch.isSubscribed = false;
     }
@@ -381,6 +434,29 @@ class AmarWave extends EventEmitter {
     if (state != AmarWaveState.connected) return false;
     _rawSend({'event': event, 'channel': channel, 'data': data});
     return true;
+  }
+
+  Future<void> _doSignin() async {
+    final socket = socketId;
+    try {
+      final res = await http.post(
+        Uri.parse(_cfg.userAuthEndpoint),
+        headers: {'Content-Type': 'application/json', ..._cfg.authHeaders},
+        body: jsonEncode({'socket_id': socket}),
+      );
+      if (socket != socketId) return; // connected again meanwhile
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        user.emit('error', 'Auth failed: HTTP ${res.statusCode}');
+        return;
+      }
+      final signed = jsonDecode(res.body) as Map<String, dynamic>;
+      _rawSend({
+        'event': 'amarwave:signin',
+        'data': {'auth': signed['auth'], 'user_data': signed['user_data']},
+      });
+    } catch (e) {
+      if (socket == socketId) user.emit('error', 'Auth request failed: $e');
+    }
   }
 
   void _serverAuth(

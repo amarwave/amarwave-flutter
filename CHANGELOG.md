@@ -2,6 +2,12 @@
 
 All notable changes to the AmarWave Dart/Flutter SDK will be documented in this file.
 
+## 1.3.0
+
+- New: `aw.signin()` says which user is on the connection, and `aw.user` gets the events your server sends to this user.
+- New: when your server disconnects the user, the client stays away until `connect()`.
+- New: cache channels tell `cache_miss` when there is no last event.
+
 ## 1.2.1
 
 - Fix: without `cluster` the client now connects to amarwave.com. Before, it tried `localhost`. For a local server set `wsHost`.

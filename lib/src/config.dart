@@ -114,6 +114,9 @@ class AmarWaveConfig {
   /// Required for private- and presence- channels when [appSecret] is not set.
   final String authEndpoint;
 
+  /// Full address on your server that confirms the user for `aw.signin()`.
+  final String userAuthEndpoint;
+
   /// Extra HTTP headers sent with every authentication request.
   final Map<String, String> authHeaders;
 
@@ -149,6 +152,7 @@ class AmarWaveConfig {
     this.wsPath = '/ws',
     bool? forceTLS,
     this.authEndpoint = '/broadcasting/auth',
+    this.userAuthEndpoint = '/broadcasting/user-auth',
     this.authHeaders = const {},
     this.reconnectDelay = const Duration(seconds: 1),
     this.maxReconnectDelay = const Duration(seconds: 30),

@@ -26,3 +26,4 @@ export 'src/channel.dart';
 export 'src/config.dart';
 export 'src/connection.dart';
 export 'src/event_emitter.dart';
+export 'src/user.dart';
