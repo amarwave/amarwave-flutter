@@ -2,6 +2,11 @@
 
 All notable changes to the AmarWave Dart/Flutter SDK will be documented in this file.
 
+## 1.2.1
+
+- Fix: without `cluster` the client now connects to amarwave.com. Before, it tried `localhost`. For a local server set `wsHost`.
+- Fix: `wsHost` now wins over `cluster`, also when it is `'localhost'`, and the HTTP API uses the same host. Set `apiHost` if your API has another host.
+
 ## 1.2.0
 
 - New: Beams, push notifications for your app through your own Firebase project. See `aw.beams()`.

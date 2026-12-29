@@ -70,11 +70,13 @@ class AmarWaveConfig {
   /// [wssPort], [apiHost], and [apiPort].
   ///
   /// Built-in clusters: `'default'`, `'eu'`, `'us'`, `'ap1'`, `'ap2'`.
+  /// Default: `'default'`. Not used when you set [wsHost].
   final String? cluster;
 
   /// WebSocket server hostname override.
-  /// Leave `null` (or omit) when using [cluster].
-  final String wsHost;
+  /// Leave it out to connect to amarwave.com.
+  String get wsHost => resolvedWsHost;
+  final String? _wsHost;
 
   /// WebSocket plain port (ws://) override.
   /// Leave at default `3001` (or omit) when using [cluster].
@@ -138,7 +140,7 @@ class AmarWaveConfig {
     required this.appKey,
     this.appSecret,
     this.cluster,
-    this.wsHost = 'localhost',
+    String? wsHost,
     this.wsPort = 3001,
     this.wssPort = 443,
     this.apiHost,
@@ -154,21 +156,19 @@ class AmarWaveConfig {
     this.activityTimeout = const Duration(seconds: 120),
     this.pongTimeout = const Duration(seconds: 30),
     this.disableStats = false,
-  }) : _forceTLS = forceTLS;
+  })  : _wsHost = wsHost,
+        _forceTLS = forceTLS;
 
   // ── Resolved accessors ────────────────────────────────────────────────────
 
-  /// Returns the cluster entry for [cluster], if set.
-  _ClusterEntry? get _entry => cluster != null ? _clusters[cluster!] : null;
+  /// The entry for [cluster], or null when [wsHost] is set.
+  _ClusterEntry? get _entry => _wsHost != null
+      ? null
+      : _clusters[cluster?.toLowerCase()] ?? _clusters['default'];
 
   /// Resolved WebSocket hostname.
-  /// Cluster value is used when [wsHost] was not explicitly changed from its
-  /// default of `'localhost'`.
-  String get resolvedWsHost {
-    final e = _entry;
-    if (e != null && wsHost == 'localhost') return e.wsHost;
-    return wsHost;
-  }
+  /// Cluster value is used when [wsHost] was not set.
+  String get resolvedWsHost => _wsHost ?? _entry!.wsHost;
 
   /// Resolved plain WebSocket port.
   /// Cluster value is used when [wsPort] was not explicitly changed from its
@@ -193,7 +193,7 @@ class AmarWaveConfig {
     if (apiHost != null) return apiHost!;
     final e = _entry;
     if (e != null) return e.apiHost;
-    return wsHost;
+    return resolvedWsHost;
   }
 
   /// Resolved HTTP API port.

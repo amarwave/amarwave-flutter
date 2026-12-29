@@ -46,7 +46,8 @@ void main() {
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `appKey` | `String` | required | Your AmarWave application key |
-| `cluster` | `String?` | `null` | Named cluster — auto-resolves host/port (`'default'`, `'eu'`, `'us'`, `'ap1'`, `'ap2'`) |
+| `cluster` | `String?` | `'default'` | Named cluster — auto-resolves host/port (`'default'`, `'eu'`, `'us'`, `'ap1'`, `'ap2'`) |
+| `wsHost` | `String?` | amarwave.com | Your own WebSocket host. The API uses it too, unless you set `apiHost` |
 | `appSecret` | `String?` | `null` | App secret for client-side HMAC auth |
 | `forceTLS` | `bool` | `true` | Use `wss://` and `https://`. Off by default only for a [local server](#local-development) |
 | `authEndpoint` | `String` | `'/broadcasting/auth'` | Server-side auth endpoint |

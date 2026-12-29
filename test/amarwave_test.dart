@@ -78,6 +78,21 @@ void main() {
     expect(() => make('chat').sendClientEvent('typing'), throwsStateError);
   });
 
+  test('connects to amarwave.com unless wsHost is set', () {
+    List<Object> address(AmarWaveConfig c) =>
+        [c.resolvedWsHost, c.resolvedWssPort, c.resolvedApiHost, c.resolvedApiPort, c.forceTLS];
+    const cloud = ['amarwave.com', 443, 'amarwave.com', 443, true];
+    expect(address(const AmarWaveConfig(appKey: 'k')), cloud);
+    expect(address(const AmarWaveConfig(appKey: 'k', cluster: 'default')), cloud);
+    expect(address(const AmarWaveConfig(appKey: 'k', cluster: 'unknown')), cloud);
+    // wsHost wins over cluster, also for the API
+    for (final cluster in [null, 'default']) {
+      final c = AmarWaveConfig(appKey: 'k', cluster: cluster, wsHost: 'localhost');
+      expect(address(c), ['localhost', 443, 'localhost', 8000, false]);
+      expect(c.resolvedWsPort, 3001);
+    }
+  });
+
   test('TLS is on by default, and off only for a local server', () {
     List<bool> tls(AmarWaveConfig c) => [c.forceTLS, c.resolvedApiTLS];
     const on = [true, true];
