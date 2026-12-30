@@ -34,6 +34,10 @@ class AmarWaveChannel extends EventEmitter {
   /// `true` once the server has confirmed the subscription.
   bool isSubscribed = false;
 
+  /// How many connections are on this channel now. `null` until the server
+  /// tells it, which needs "Live subscriber count" in the settings of your app.
+  int? subscriptionCount;
+
   final _HttpPublish _httpPublish;
   final _SendClientEvent _sendClientEvent;
   final List<_QueuedPublish> _queue = [];

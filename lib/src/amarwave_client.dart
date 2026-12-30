@@ -297,6 +297,16 @@ class AmarWave extends EventEmitter {
         _doSubscribe(user.signedIn(signed as Map<String, dynamic>,
             (name) => AmarWaveChannel(name, _httpPublish, _sendClientEvent)));
 
+      case 'amarwave_internal:watchlist_events':
+        user.watchlist.changed((data as Map)['events'] as List);
+
+      case 'amarwave_internal:subscription_count':
+        final ch = _channelOf(channelName);
+        if (ch != null) {
+          ch.subscriptionCount = (data as Map)['subscription_count'] as int;
+          ch.fireEvent('subscription_count', ch.subscriptionCount);
+        }
+
       case 'amarwave:cache_miss':
         _channelOf(channelName)?.fireEvent('cache_miss');
 
@@ -362,6 +372,7 @@ class AmarWave extends EventEmitter {
     if (_ws?.closeCode == _userDisconnected) _intentional = true;
     for (final ch in _channels.values) {
       ch.isSubscribed = false;
+      ch.subscriptionCount = null;
     }
 
     if (_intentional) {

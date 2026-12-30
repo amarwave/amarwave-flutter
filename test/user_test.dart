@@ -103,6 +103,44 @@ void main() {
     expect(aw.user.id, isNull);
   });
 
+  test('live subscriber count and who is online', () async {
+    final server = await _Server.start((msg, send, ws) {
+      final data = msg['data'] as Map<String, dynamic>;
+      if (msg['event'] == 'amarwave:signin') {
+        send('amarwave:signin_success', {'user_data': data['user_data'] as String});
+        send('amarwave_internal:watchlist_events', {
+          'events': [
+            {'name': 'online', 'user_ids': ['1', '2']},
+            {'name': 'offline', 'user_ids': ['1', '3']},
+          ]
+        });
+      }
+      if (msg['event'] != 'amarwave:subscribe') return;
+      final channel = data['channel'] as String;
+      send('amarwave_internal:subscription_succeeded', {}, {'channel': channel});
+      send('amarwave_internal:subscription_count', {'subscription_count': 125},
+          {'channel': channel});
+    });
+    addTearDown(server.stop);
+    final aw = server.client();
+    addTearDown(aw.disconnect);
+
+    final news = aw.subscribe('news');
+    expect(news.subscriptionCount, isNull);
+    expect(await news.once('subscription_count'), 125);
+    expect(news.subscriptionCount, 125);
+
+    final seen = <String>[];
+    aw.user.watchlist.bindGlobal((event, ids) => seen.add('$event $ids'));
+    final offline = aw.user.watchlist.once('offline');
+    aw.signin();
+    await offline;
+    expect(seen, ['online [1, 2]', 'offline [1, 3]']);
+    expect(aw.user.watchlist.online, {'2'});
+    aw.disconnect();
+    expect(aw.user.watchlist.online, isEmpty);
+  });
+
   test('tells when the sign-in fails', () async {
     final server = await _Server.start((msg, send, ws) {
       if (msg['event'] == 'amarwave:signin') {
