@@ -115,8 +115,8 @@ void main() {
           ]
         });
       }
-      if (msg['event'] != 'amarwave:subscribe') return;
-      final channel = data['channel'] as String;
+      final channel = data['channel'];
+      if (channel != 'news') return; // the user's channel needs no answer here
       send('amarwave_internal:subscription_succeeded', {}, {'channel': channel});
       send('amarwave_internal:subscription_count', {'subscription_count': 125},
           {'channel': channel});
