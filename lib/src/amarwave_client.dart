@@ -54,8 +54,13 @@ class AmarWave extends EventEmitter {
   final Map<String, AmarWaveChannel> _channels = {};
 
   int _retries = 0;
-  bool _intentional = false;
+  final _random = Random();
 
+  /// [connect] was called, and nobody disconnected since.
+  bool _wanted = false;
+  String? _signingIn;
+
+  Timer? _connTimer;
   Timer? _actTimer;
   Timer? _pongTimer;
   Timer? _reTimer;
@@ -74,20 +79,31 @@ class AmarWave extends EventEmitter {
         state == AmarWaveState.connected) {
       return;
     }
-    _intentional = false;
+    _reset();
+    _wanted = true;
+    _retries = 0;
     _openSocket();
+  }
+
+  /// See now whether the connection still works, and connect again if not.
+  ///
+  /// Call it when the app is opened again and when the network changed, so that
+  /// nobody has to wait for the next try.
+  void checkConnection() {
+    if (!_wanted) return;
+    if (_ws == null) {
+      _clearTimers();
+      _retries = 0;
+      _openSocket();
+    } else if (state == AmarWaveState.connected && _pongTimer == null) {
+      _ping();
+    }
   }
 
   /// Close the connection. Auto-reconnect will not fire after this.
   void disconnect() {
-    _intentional = true;
-    _clearTimers();
-    _ws?.sink.close(1000, 'user');
-    _wsSub?.cancel();
-    _ws = null;
-    socketId = null;
-    user.left();
-    _setState(AmarWaveState.disconnected);
+    _wanted = false;
+    _drop('user');
   }
 
   /// Subscribe to a channel. Auto-connects if needed.
@@ -226,6 +242,7 @@ class AmarWave extends EventEmitter {
 
   void _openSocket() {
     _setState(AmarWaveState.connecting);
+    if (!_wanted) return; // a listener called disconnect()
 
     try {
       _ws = WebSocketChannel.connect(_buildWsUri());
@@ -234,15 +251,31 @@ class AmarWave extends EventEmitter {
       return;
     }
 
+    // The stream reports the same error.
+    _ws!.ready.then((_) {}, onError: (_) {});
     _wsSub = _ws!.stream.listen(
       _onRawMessage,
       onError: (_) => _onError(_),
-      onDone: _onClose,
+      onDone: () => _onClose(_ws?.closeCode),
     );
-    _resetActivity();
+    _connTimer = Timer(_cfg.connectTimeout, () {
+      _onError(TimeoutException('Connecting took too long'));
+      _drop();
+    });
+  }
+
+  /// Closes the socket without waiting for the answer, which a dead one never
+  /// gives.
+  void _drop([String? reason]) {
+    final ws = _ws;
+    _onClose();
+    if (ws == null) return;
+    final closed = reason == null ? ws.sink.close() : ws.sink.close(1000, reason);
+    closed.then((_) {}, onError: (_) {});
   }
 
   void _onRawMessage(dynamic raw) {
+    _clearPongTimer(); // any message shows that the connection works
     _resetActivity();
     if (raw is! String) return;
 
@@ -283,6 +316,7 @@ class AmarWave extends EventEmitter {
         if (sid != null) {
           socketId = sid;
           _retries = 0;
+          _connTimer?.cancel();
           _setState(AmarWaveState.connected);
           // Re-subscribe all channels (also handles reconnect)
           for (final ch in _channels.values) {
@@ -313,7 +347,7 @@ class AmarWave extends EventEmitter {
       case 'amarwave:disconnected':
         // The server closed the connections of this user: do not come back.
         if (data is Map && data['code'] == _userDisconnected) {
-          _intentional = true;
+          _wanted = false;
         }
         emit(event, {'channel': channelName, 'data': data});
 
@@ -325,7 +359,7 @@ class AmarWave extends EventEmitter {
         _onError(Exception(errMsg));
 
       case 'amarwave:pong':
-        _clearPongTimer();
+        break;
 
       case 'amarwave_internal:subscription_succeeded':
         if (channelName != null) {
@@ -365,40 +399,47 @@ class AmarWave extends EventEmitter {
     connection.fireState(state);
   }
 
-  void _onClose() {
+  void _onClose([int? code]) {
+    _reset();
+    if (code == _userDisconnected) _wanted = false;
+
+    final maxR = _cfg.maxRetries;
+    final gaveUp = _wanted && maxR > 0 && _retries >= maxR;
+    if (gaveUp) {
+      // ignore: avoid_print
+      print('[AmarWave] Max reconnect attempts reached.');
+    } else if (_wanted) {
+      _reTimer = Timer(_delay(_retries++), _openSocket);
+    }
+    // Last, because a listener may call connect().
+    _setState(AmarWaveState.disconnected);
+    if (gaveUp && state == AmarWaveState.disconnected) {
+      _setState(AmarWaveState.failed);
+    }
+  }
+
+  /// Forgets the socket and everything that belongs to it.
+  void _reset() {
     _clearTimers();
+    _wsSub?.cancel();
+    _wsSub = null;
+    _ws = null;
     socketId = null;
     user.left();
-    if (_ws?.closeCode == _userDisconnected) _intentional = true;
     for (final ch in _channels.values) {
       ch.isSubscribed = false;
       ch.subscriptionCount = null;
     }
+  }
 
-    if (_intentional) {
-      _setState(AmarWaveState.disconnected);
-      return;
-    }
-
-    _setState(AmarWaveState.disconnected);
-
-    final maxR = _cfg.maxRetries;
-    if (maxR > 0 && _retries >= maxR) {
-      // ignore: avoid_print
-      print('[AmarWave] Max reconnect attempts reached.');
-      _setState(AmarWaveState.failed);
-      return;
-    }
-
-    final delay = _minDuration(
-      Duration(
-          milliseconds: (_cfg.reconnectDelay.inMilliseconds *
-                  pow(2, _retries))
-              .toInt()),
-      _cfg.maxReconnectDelay,
+  /// Doubles with each try. Partly random, so that not everybody comes back at
+  /// the same moment.
+  Duration _delay(int tries) {
+    final delay = min(
+      _cfg.reconnectDelay.inMilliseconds * pow(2.0, min(tries, 20)),
+      _cfg.maxReconnectDelay.inMilliseconds.toDouble(),
     );
-    _retries++;
-    _reTimer = Timer(delay, _openSocket);
+    return Duration(milliseconds: (delay * (0.5 + _random.nextDouble() / 2)).round());
   }
 
   // ── Channel subscribe ──────────────────────────────────────────────────────
@@ -449,54 +490,69 @@ class AmarWave extends EventEmitter {
 
   Future<void> _doSignin() async {
     final socket = socketId;
-    try {
-      final res = await http.post(
-        Uri.parse(_cfg.userAuthEndpoint),
-        headers: {'Content-Type': 'application/json', ..._cfg.authHeaders},
-        body: jsonEncode({'socket_id': socket}),
-      );
-      if (socket != socketId) return; // connected again meanwhile
-      if (res.statusCode < 200 || res.statusCode >= 300) {
-        user.emit('error', 'Auth failed: HTTP ${res.statusCode}');
-        return;
-      }
-      final signed = jsonDecode(res.body) as Map<String, dynamic>;
-      _rawSend({
-        'event': 'amarwave:signin',
-        'data': {'auth': signed['auth'], 'user_data': signed['user_data']},
-      });
-    } catch (e) {
-      if (socket == socketId) user.emit('error', 'Auth request failed: $e');
-    }
+    if (_signingIn == socket) return;
+    _signingIn = socket;
+    final signed = await _askServer(_cfg.userAuthEndpoint, {}, () => _signin,
+        (message) => user.emit('error', message));
+    if (_signingIn == socket) _signingIn = null;
+    if (signed == null) return;
+    _rawSend({
+      'event': 'amarwave:signin',
+      'data': {'auth': signed['auth'], 'user_data': signed['user_data']},
+    });
   }
 
-  void _serverAuth(
-      AmarWaveChannel ch, Map<String, dynamic> data) {
-    final endpoint = _cfg.authEndpoint;
-    final headers = <String, String>{
-      'Content-Type': 'application/json',
-      ..._cfg.authHeaders,
-    };
-    http
-        .post(
-          Uri.parse(endpoint),
-          headers: headers,
-          body: jsonEncode({
-            'socket_id': socketId,
-            'channel_name': ch.name,
-          }),
-        )
-        .then((res) {
-      if (res.statusCode < 200 || res.statusCode >= 300) {
-        ch.fireEvent('error', 'Auth failed: HTTP ${res.statusCode}');
-        return;
+  Future<void> _serverAuth(
+      AmarWaveChannel ch, Map<String, dynamic> data) async {
+    final signed = await _askServer(
+        _cfg.authEndpoint,
+        {'channel_name': ch.name},
+        () => _channels[ch.name] == ch,
+        (message) => ch.fireEvent('error', message));
+    if (signed == null) return;
+    data.addAll(signed);
+    _sendSubscribe(ch, data);
+  }
+
+  /// Asks the app's own server for a signature. On a bad network it asks again,
+  /// as long as the connection is the same and [wanted]. A refusal is final.
+  /// [failed] hears about the first problem and about a refusal.
+  Future<Map<String, dynamic>?> _askServer(
+      String url,
+      Map<String, dynamic> body,
+      bool Function() wanted,
+      void Function(String message) failed) async {
+    final socket = socketId;
+    bool same() => socket != null && socket == socketId && wanted();
+    for (var tries = 0; same(); tries++) {
+      String message;
+      var refused = false;
+      try {
+        final res = await http
+            .post(
+              Uri.parse(url),
+              headers: {'Content-Type': 'application/json', ..._cfg.authHeaders},
+              body: jsonEncode({'socket_id': socket, ...body}),
+            )
+            .timeout(_cfg.connectTimeout);
+        final status = res.statusCode;
+        if (status >= 200 && status < 300) {
+          final signed = jsonDecode(res.body) as Map<String, dynamic>;
+          return same() ? signed : null; // connected again meanwhile
+        }
+        refused = status < 500 && status != 408 && status != 429;
+        message = 'Auth failed: HTTP $status';
+      } catch (e) {
+        message = 'Auth request failed: $e';
       }
-      final json = jsonDecode(res.body) as Map<String, dynamic>;
-      data.addAll(json.map((k, v) => MapEntry(k, v)));
-      _sendSubscribe(ch, data);
-    }).catchError((e) {
-      ch.fireEvent('error', 'Auth request failed: $e');
-    });
+      if (!same()) return null;
+      if (tries == 0 || refused) failed(message);
+      if (refused) return null;
+      // ignore: avoid_print
+      print('[AmarWave] $message, trying again');
+      await Future<void>.delayed(_delay(tries));
+    }
+    return null;
   }
 
   // ── Utilities ──────────────────────────────────────────────────────────────
@@ -518,16 +574,19 @@ class AmarWave extends EventEmitter {
 
   void _resetActivity() {
     _clearActivityTimer();
-    _actTimer = Timer(_cfg.activityTimeout, () {
-      final ping = _cfg.disableStats
-          ? {'event': 'amarwave:ping', 'data': {'stats': false}}
-          : {'event': 'amarwave:ping', 'data': <String, dynamic>{}};
-      _rawSend(ping);
-      _pongTimer = Timer(_cfg.pongTimeout, () {
-        // ignore: avoid_print
-        print('[AmarWave] Pong timeout — reconnecting');
-        _ws?.sink.close();
-      });
+    _actTimer = Timer(_cfg.activityTimeout, _ping);
+  }
+
+  void _ping() {
+    _clearPongTimer();
+    _rawSend({
+      'event': 'amarwave:ping',
+      'data': _cfg.disableStats ? {'stats': false} : <String, dynamic>{},
+    });
+    _pongTimer = Timer(_cfg.pongTimeout, () {
+      // ignore: avoid_print
+      print('[AmarWave] Pong timeout — reconnecting');
+      _drop();
     });
   }
 
@@ -542,12 +601,11 @@ class AmarWave extends EventEmitter {
   }
 
   void _clearTimers() {
+    _connTimer?.cancel();
+    _connTimer = null;
     _clearActivityTimer();
     _clearPongTimer();
     _reTimer?.cancel();
     _reTimer = null;
   }
-
-  Duration _minDuration(Duration a, Duration b) =>
-      a.inMilliseconds < b.inMilliseconds ? a : b;
 }

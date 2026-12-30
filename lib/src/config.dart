@@ -126,7 +126,7 @@ class AmarWaveConfig {
   /// Maximum delay between reconnect attempts.
   final Duration maxReconnectDelay;
 
-  /// Maximum number of reconnect attempts before giving up (0 = infinite).
+  /// Maximum number of reconnect attempts before giving up. 0 never gives up.
   final int maxRetries;
 
   /// Inactivity timeout. If no message is received within this window,
@@ -135,6 +135,10 @@ class AmarWaveConfig {
 
   /// How long to wait for a pong before closing and reconnecting.
   final Duration pongTimeout;
+
+  /// How long connecting may take before it is tried again. Also for one
+  /// request to your auth endpoints.
+  final Duration connectTimeout;
 
   /// Disable usage stat reporting in ping payloads.
   final bool disableStats;
@@ -156,9 +160,10 @@ class AmarWaveConfig {
     this.authHeaders = const {},
     this.reconnectDelay = const Duration(seconds: 1),
     this.maxReconnectDelay = const Duration(seconds: 30),
-    this.maxRetries = 5,
-    this.activityTimeout = const Duration(seconds: 120),
-    this.pongTimeout = const Duration(seconds: 30),
+    this.maxRetries = 0,
+    this.activityTimeout = const Duration(seconds: 25),
+    this.pongTimeout = const Duration(seconds: 15),
+    this.connectTimeout = const Duration(seconds: 20),
     this.disableStats = false,
   })  : _wsHost = wsHost,
         _forceTLS = forceTLS;

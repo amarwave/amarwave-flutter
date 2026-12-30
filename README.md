@@ -54,9 +54,10 @@ void main() {
 | `authHeaders` | `Map<String,String>` | `{}` | Extra auth request headers |
 | `reconnectDelay` | `Duration` | `1s` | Base reconnect delay |
 | `maxReconnectDelay` | `Duration` | `30s` | Max reconnect delay |
-| `maxRetries` | `int` | `5` | Max retries (0 = infinite) |
-| `activityTimeout` | `Duration` | `120s` | Ping inactivity timeout |
-| `pongTimeout` | `Duration` | `30s` | Pong wait timeout |
+| `maxRetries` | `int` | `0` | Max retries. `0` never gives up |
+| `activityTimeout` | `Duration` | `25s` | Ping inactivity timeout |
+| `pongTimeout` | `Duration` | `15s` | Pong wait timeout |
+| `connectTimeout` | `Duration` | `20s` | How long connecting, or one request to your auth endpoint, may take |
 | `disableStats` | `bool` | `false` | Disable usage stats in pings |
 
 ## Local development
@@ -185,9 +186,27 @@ Bind on `aw.connection` or directly on `aw`:
 aw.connection.bind('connected', (_) => print('Connected'));
 aw.connection.bind('disconnected', (_) => print('Disconnected'));
 aw.connection.bind('connecting', (_) => print('Connecting...'));
-aw.connection.bind('failed', (_) => print('Max retries exceeded'));
+aw.connection.bind('failed', (_) => print('Gave up')); // only with maxRetries
 aw.bind('error', (err) => print('Error: $err'));
 ```
+
+## Bad network
+
+After a lost connection the package connects again by itself and never gives up. The wait grows from 1 to 30 seconds and is partly random. Then it subscribes again, signs the user in again and gets the events it missed. A dead connection is noticed after about 40 seconds.
+
+This package is plain Dart, so it does not see your app. Tell it when the app is opened again and when the network changed, and it comes back at once:
+
+```dart
+// Flutter 3.13 or newer. Keep it as long as the client.
+final lifecycle = AppLifecycleListener(onResume: aw.checkConnection);
+
+// Optional, with the package connectivity_plus
+Connectivity().onConnectivityChanged.listen((_) => aw.checkConnection());
+```
+
+A phone may stop the connection of an app in the background. No package can prevent that. The app gets what it missed when it is opened again; use [Beams](#beams-push-notifications) for messages that must arrive while it is closed.
+
+A channel or `aw.user` gets `error` when your auth endpoint cannot be reached; the package asks again. Only a refusal, such as 403, is final.
 
 ## Beams: push notifications
 
