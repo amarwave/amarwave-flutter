@@ -22,7 +22,7 @@ apply plugin: "com.android.library"
 
 android {
     namespace = "io.amarwave.calls"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 24
