@@ -79,7 +79,7 @@ Future<void> pictures(AmarWaveCall call) async {
 Future<void> run() async {
   final mode = (await ask('/mode'))['mode'];
   await note('started, mode $mode, allowed ${await calls.askPermissions(video: Platform.isAndroid)}');
-  if (mode == 'wait') return;
+  if (mode == 'wait' || mode == 'ask') return;
 
   final camera = Platform.isAndroid; // the simulator of the iPhone has none
   await note('1. I call');
@@ -106,7 +106,11 @@ Future<void> run() async {
     await note('camera ${call.cameraIsOn}');
   }
   await note('look'); // the runner takes a picture, and on Android goes to the background
-  await until(() => false, 8);
+  for (var i = 0; i < 60 && (await ask('/mode'))['mode'] != 'back'; i++) {
+    await wait(1);
+    if (Platform.isIOS && i > 6) break;
+  }
+  await wait(3);
   await note('after the background: ${call.state.name}, camera ${call.cameraIsOn}');
   await pictures(call);
   await call.hangUp();

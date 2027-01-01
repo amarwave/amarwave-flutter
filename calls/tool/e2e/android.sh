@@ -30,7 +30,8 @@ until_ '^look' 120; sleep 1; shot call
 adb shell input keyevent HOME; sleep 4
 ok 'the service runs in the background' bash -c "adb shell dumpsys activity services $id | grep -q 'isForeground=true'"
 adb shell cmd statusbar expand-notifications; sleep 1; shot notification; adb shell cmd statusbar collapse
-adb shell am start -n $id/.MainActivity > /dev/null
+adb shell am start -n $id/.MainActivity > /dev/null; sleep 1
+post /mode '{"mode":"back"}'
 until_ '^(done|FAILED)' 90
 ok 'the service is gone after the call' bash -c "! adb shell dumpsys activity services $id | grep -q CallService"
 
@@ -59,11 +60,17 @@ push '{"id":"c2","video":true,"by":"sara","user":"ali","key":"PUSHKEY","version"
 sleep 3; shot heads-up
 tap Decline
 ok 'declined' until_ 'server: reject c2 ali PUSHKEY' 15
-ok 'the caller gives up: it stops ringing' true
 push '{"id":"c3","video":false,"by":"sara","user":"ali","key":"PUSHKEY","version":1,"seconds":45}'; sleep 2
 adb shell dumpsys notification | grep -c "pkg=$id" | sed 's/^/notifications while ringing: /'
 push '{"id":"c3","over":true,"version":2}'; sleep 2
 ok 'no notification is left' bash -c "! adb shell dumpsys notification --noredact | grep -q 'NotificationRecord.*pkg=$id.*amarwave-ring'"
+
+echo '── asks the user for the microphone'
+adb shell am force-stop $id; adb shell pm revoke $id android.permission.RECORD_AUDIO
+post /mode '{"mode":"ask"}'
+adb shell am start -n $id/.MainActivity > /dev/null
+tap 'While using the app'
+ok 'the user allowed it' until_ '^started, mode ask, allowed true' 20
 
 cat server.log
 for line in 'connected: connected, camera true, loudspeaker true' 'muted true' 'muted false' 'loudspeaker false' 'front camera false' 'camera false' \
