@@ -38,7 +38,11 @@ jobs:
     name: Calls in the emulator
     needs: android
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { net: [udp, tcp] }
     timeout-minutes: 30
+    env: { NET: "${{ matrix.net }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -62,7 +66,7 @@ jobs:
           script: bash calls/tool/e2e/android.sh
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: android-pictures, path: "${{ runner.temp }}/shot-*.png", retention-days: 3 }
+        with: { name: "android-pictures-${{ matrix.net }}", path: "${{ runner.temp }}/shot-*.png", retention-days: 3 }
 
   iphone:
     name: App for the ${{ matrix.for }}
@@ -86,7 +90,11 @@ jobs:
     name: Calls in the simulator
     needs: iphone
     runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix: { net: [udp, tcp] }
     timeout-minutes: 30
+    env: { NET: "${{ matrix.net }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -94,4 +102,4 @@ jobs:
       - run: tar -xzf "$RUNNER_TEMP/calltest.tgz" -C "$RUNNER_TEMP" && bash calls/tool/e2e/iphone.sh
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: iphone-pictures, path: "${{ runner.temp }}/shot-*.png", retention-days: 3 }
+        with: { name: "iphone-pictures-${{ matrix.net }}", path: "${{ runner.temp }}/shot-*.png", retention-days: 3 }
