@@ -3,8 +3,7 @@
 here=$(cd "$(dirname "$0")" && pwd); cd "${RUNNER_TEMP:-/tmp}"
 id=io.amarwave.test.calltest
 node "$here/server.mjs" > server.log 2>&1 &
-[ "$NET" = tcp ] && only=(--config-body 'rtc: {force_tcp: true, tcp_port: 7881}') # as in a network without UDP
-livekit-server --dev "${only[@]}" --bind 0.0.0.0 --node-ip "$(hostname -I | awk '{print $1}')" > media.log 2>&1 &
+livekit-server --dev --bind 0.0.0.0 --node-ip "$(hostname -I | awk '{print $1}')" > media.log 2>&1 &
 sleep 2
 lk room join --url ws://localhost:7880 --api-key devkey --api-secret secret --identity sara --publish-demo test > sara.log 2>&1 &
 post() { curl -s -X POST -d "$2" "localhost:4500$1" > /dev/null; }
@@ -24,6 +23,7 @@ close() { for _ in $(seq 15); do adb shell am kill $id; sleep 1; adb shell pidof
 bad=0; ok() { if "${@:2}"; then echo "PASS $1"; else echo "FAIL $1"; bad=1; fi; }
 
 adb root > /dev/null; sleep 3; adb wait-for-device
+[ "$NET" = tcp ] && adb shell iptables -I OUTPUT -p udp --dport 7882 -j DROP # as in a network without UDP
 for port in 4500 7880; do adb reverse tcp:$port tcp:$port > /dev/null; done
 adb shell settings put global hide_error_dialogs 1 # of the slow launcher
 adb logcat -c; adb install -g calltest.apk
