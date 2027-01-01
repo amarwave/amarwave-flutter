@@ -18,11 +18,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with: { flutter-version: "3.x", channel: stable }
-      - working-directory: calls
-        run: |
+      - run: | # in a folder of its own: the .pubignore of the main package hides calls/
+          cp -r calls "$RUNNER_TEMP/amarwave_calls" && cd "$RUNNER_TEMP/amarwave_calls"
           rm pubspec_overrides.yaml # with amarwave from pub.dev
           flutter pub get && flutter analyze && flutter test
-          git config user.email test@example.com && git config user.name test && git commit -qam pack
           flutter pub publish --dry-run
           dart pub publish --to-archive="$RUNNER_TEMP/amarwave_calls-1.0.0.tar.gz"
           tar -tzf "$RUNNER_TEMP/amarwave_calls-1.0.0.tar.gz" && sha256sum "$RUNNER_TEMP"/amarwave_calls-1.0.0.tar.gz
