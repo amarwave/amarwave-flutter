@@ -10,8 +10,8 @@ import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 import 'package:livekit_client/livekit_client.dart' as lk;
 
-final host = Platform.isAndroid ? '10.0.2.2' : 'localhost';
-final url = 'http://$host:4500';
+const host = 'localhost'; // adb reverse brings it to the computer
+const url = 'http://$host:4500';
 Future<Map<String, dynamic>> ask(String path, [Map<String, Object?> body = const {}]) async =>
     jsonDecode((await http.post(Uri.parse('$url$path'), body: jsonEncode(body))).body) as Map<String, dynamic>;
 Future<void> note(String text) async {

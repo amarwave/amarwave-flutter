@@ -11,7 +11,8 @@ flutter pub add "amarwave_calls:{\"path\":\"$package\"}" amarwave http livekit_c
 cp "$here/main.dart" lib/main.dart
 if [ "$1" = android ]; then
   # The server of the test has no TLS, and Android refuses that by default.
-  sed -i 's/<application/<application android:usesCleartextTraffic="true"/' android/app/src/main/AndroidManifest.xml
+  sed -i 's/<application/<application android:usesCleartextTraffic="true"/; s/<\/activity>/&<receiver android:name=".Knock" android:exported="true" \/>/' android/app/src/main/AndroidManifest.xml
+  cp "$here/Knock.kt" android/app/src/main/kotlin/io/amarwave/test/calltest/
   flutter build apk --release --target-platform android-arm64,android-x64
   cp build/app/outputs/flutter-apk/app-release.apk ../calltest.apk
   exit
