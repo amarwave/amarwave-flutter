@@ -24,7 +24,8 @@ jobs:
           flutter pub add amarwave amarwave_calls
           grep -A8 -E "^  amarwave(_calls)?:" pubspec.lock | grep -E "amarwave|url|version"
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle.kts
-          sed -i "1i import 'package:amarwave_calls/amarwave_calls.dart';\nconst Type used = AmarWaveCalls;" lib/main.dart
+          sed -i "1i import 'package:amarwave_calls/amarwave_calls.dart';" lib/main.dart
+          echo 'const Type used = AmarWaveCalls;' >> lib/main.dart
           flutter build apk --debug
 
   kotlin:
