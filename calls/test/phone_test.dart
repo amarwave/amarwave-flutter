@@ -3,8 +3,8 @@ import 'package:amarwave_calls/amarwave_calls.dart';
 import 'package:amarwave_calls/src/phone.dart';
 import 'package:amarwave_calls/src/types.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fakes.dart';
@@ -131,8 +131,9 @@ void main() {
     final x = World();
     final call = await x.calls.start(['sara']);
     await t.pump();
-    await t.pumpWidget(MaterialApp(
-        home: CallView(call: call, name: (id) => id == 'sara' ? 'Sara Khan' : id)));
+    await t.pumpWidget(Directionality(
+        textDirection: TextDirection.ltr,
+        child: CallView(call: call, name: (id) => id == 'sara' ? 'Sara Khan' : id)));
     expect(find.text('Sara Khan …'), findsOneWidget);
     expect(find.text('S'), findsOneWidget);
     final big = t.getSize(find.byKey(const ValueKey('tile sara')));

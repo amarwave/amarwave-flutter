@@ -1,3 +1,6 @@
+// LiveKit calls its function for CallKit experimental. There is no other one.
+// ignore_for_file: experimental_member_use
+
 import 'package:livekit_client/livekit_client.dart' as lk;
 
 import 'types.dart';

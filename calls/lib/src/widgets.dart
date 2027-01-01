@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' show RTCVideoRenderer;
 import 'package:livekit_client/livekit_client.dart' as lk;
 

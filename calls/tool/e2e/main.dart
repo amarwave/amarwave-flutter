@@ -5,8 +5,8 @@ import 'dart:io';
 
 import 'package:amarwave/amarwave.dart';
 import 'package:amarwave_calls/amarwave_calls.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 import 'package:livekit_client/livekit_client.dart' as lk;
 
@@ -32,16 +32,13 @@ void main() {
     note('incoming ${call.id}: ${call.state.name}');
     show(call);
   };
-  runApp(MaterialApp(
-    home: Scaffold(
-      body: SafeArea(
-        child: ValueListenableBuilder(
-          valueListenable: shown,
-          builder: (context, call, _) => call == null
-              ? const Center(child: Text('No call'))
-              : CallView(call: call, name: (id) => id == 'sara' ? 'Sara Khan' : 'Ali'),
-        ),
-      ),
+  runApp(Directionality(
+    textDirection: TextDirection.ltr,
+    child: ValueListenableBuilder(
+      valueListenable: shown,
+      builder: (context, call, _) => call == null
+          ? const Center(child: Text('No call'))
+          : CallView(call: call, name: (id) => id == 'sara' ? 'Sara Khan' : 'Ali'),
     ),
   ));
   unawaited(run().catchError((Object e, StackTrace s) => note('FAILED $e $s')));
