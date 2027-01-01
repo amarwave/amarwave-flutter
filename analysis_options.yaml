@@ -1,5 +1,9 @@
 include: package:lints/recommended.yaml
 
+analyzer:
+  exclude:
+    - calls/** # a package of its own
+
 linter:
   rules:
     - avoid_print: false # allowed in examples

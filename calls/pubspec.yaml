@@ -1,0 +1,41 @@
+name: amarwave_calls
+description: >-
+  Audio and video calls with AmarWave, for two people or a group. Rings also
+  when the app is closed or the phone is locked.
+version: 1.0.0
+homepage: https://amarwave.com
+repository: https://github.com/amarwave/amarwave-flutter
+issue_tracker: https://github.com/amarwave/amarwave-flutter/issues
+
+topics:
+  - calls
+  - video
+  - audio
+  - webrtc
+  - voip
+
+environment:
+  sdk: '>=3.10.0 <4.0.0'
+  flutter: '>=3.38.0'
+
+dependencies:
+  amarwave: ^1.7.0
+  flutter:
+    sdk: flutter
+  flutter_webrtc: ^1.8.0
+  http: ^1.1.0
+  livekit_client: ^2.16.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: io.amarwave.calls
+        pluginClass: AmarWaveCallsPlugin
+      ios:
+        pluginClass: AmarWaveCallsPlugin

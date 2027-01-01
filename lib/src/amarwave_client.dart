@@ -53,6 +53,9 @@ class AmarWave extends EventEmitter {
 
   final Map<String, AmarWaveChannel> _channels = {};
 
+  final List<Beams> _beams = [];
+  String? _callToken;
+
   int _retries = 0;
   final _random = Random();
 
@@ -183,12 +186,27 @@ class AmarWave extends EventEmitter {
     required BeamsStorage storage,
     String? authEndpoint,
     Map<String, String> authHeaders = const {},
-  }) =>
-      Beams(_apiOrigin, _cfg.appKey, storage, authEndpoint, authHeaders);
+  }) {
+    final beams =
+        Beams(apiUrl, _cfg.appKey, storage, authEndpoint, authHeaders);
+    _beams.add(beams);
+    final token = _callToken;
+    if (token != null) beams.setCallToken(token);
+    return beams;
+  }
+
+  /// @internal `amarwave_calls` has the address of this iPhone for calls.
+  void setCallToken(String token) {
+    _callToken = token;
+    for (final beams in _beams) {
+      beams.setCallToken(token);
+    }
+  }
 
   // ── HTTP publish ───────────────────────────────────────────────────────────
 
-  String get _apiOrigin {
+  /// Protocol, host and port of the HTTP API, as `https://amarwave.com`.
+  String get apiUrl {
     final apiPort = _cfg.resolvedApiPort;
     // Port 443 implies HTTPS regardless of forceTLS (cloud cluster resolves to 443)
     final useTLS = _cfg.resolvedApiTLS || apiPort == 443;
@@ -200,7 +218,7 @@ class AmarWave extends EventEmitter {
   Future<bool> _httpPublish(
       String channelName, String event, dynamic data) async {
     final c = _cfg;
-    final url = Uri.parse('$_apiOrigin${c.apiPath}');
+    final url = Uri.parse('$apiUrl${c.apiPath}');
 
     try {
       final res = await http.post(
