@@ -60,7 +60,7 @@ echo '── declined without opening the app'
 adb shell input keyevent HOME; close
 push '{"id":"c2","video":true,"by":"sara","user":"ali","key":"PUSHKEY","version":1,"seconds":45}'
 sleep 3; shot heads-up; adb shell cmd statusbar expand-notifications; sleep 1
-tap Decline
+tap Decline; adb shell cmd statusbar collapse
 ok 'declined' until_ 'server: reject c2 ali PUSHKEY' 15
 push '{"id":"c3","video":false,"by":"sara","user":"ali","key":"PUSHKEY","version":1,"seconds":45}'; sleep 2
 adb shell dumpsys notification | grep -c "pkg=$id" | sed 's/^/notifications while ringing: /'

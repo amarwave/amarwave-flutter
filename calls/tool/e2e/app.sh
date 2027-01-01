@@ -20,8 +20,10 @@ plist=ios/Runner/Info.plist
 /usr/libexec/PlistBuddy -c 'Add :UIBackgroundModes array' -c 'Add :UIBackgroundModes:0 string audio' -c 'Add :UIBackgroundModes:1 string voip' \
   -c 'Add :NSMicrophoneUsageDescription string calls' -c 'Add :NSCameraUsageDescription string calls' \
   -c 'Add :NSAppTransportSecurity dict' -c 'Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true' $plist
-cat ios/Runner/AppDelegate.swift; cat ios/Runner/SceneDelegate.swift 2>/dev/null || true
-cp "$here/AppDelegate.swift" ios/Runner/AppDelegate.swift
+# As in the README: an iPhone that rings starts the app without its screen.
+/usr/libexec/PlistBuddy -c 'Delete :UIMainStoryboardFile' \
+  -c 'Delete :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:0:UISceneStoryboardFile' $plist
+cp "$here/AppDelegate.swift" "$here/SceneDelegate.swift" ios/Runner/
 cat "$here/Finger.swift" >> ios/Runner/AppDelegate.swift
 if [ "$1" = iphone ]; then flutter build ios --release --no-codesign
 else flutter build ios --simulator --debug; tar -czf ../calltest.tgz -C build/ios/iphonesimulator Runner.app; fi
