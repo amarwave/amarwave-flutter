@@ -1,0 +1,60 @@
+name: Install the published packages
+
+# New apps, as customers make them.
+on:
+  push:
+    branches: [calls]
+    paths: [".github/workflows/install.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  flutter:
+    name: Flutter from pub.dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: "3.x", channel: stable }
+      - run: |
+          flutter create --platforms android --org com.example shop && cd shop
+          flutter pub add amarwave amarwave_calls
+          grep -A8 -E "^  amarwave(_calls)?:" pubspec.lock | grep -E "amarwave|url|version"
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle.kts
+          sed -i "1i import 'package:amarwave_calls/amarwave_calls.dart';\nconst Type used = AmarWaveCalls;" lib/main.dart
+          flutter build apk --debug
+
+  kotlin:
+    name: Kotlin from JitPack
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - run: |
+          git clone -q --depth 1 https://github.com/amarwave/amarwave-kotlin-calls.git c && cd c
+          rm -rf src && sed -i 's/project(":")/"com.github.amarwave:amarwave-kotlin-calls:1.0.0"/' testapp/build.gradle.kts
+          grep -n "kotlin-calls:1.0.0" testapp/build.gradle.kts
+          chmod +x gradlew && ./gradlew -q :testapp:dependencies --configuration debugRuntimeClasspath | grep -m3 amarwa
+          ./gradlew :testapp:assembleDebug && ls -l testapp/build/outputs/apk/debug
+
+  swift:
+    name: Swift from GitHub
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          mkdir -p shop/Sources/Shop && cd shop
+          cat > Package.swift <<'P'
+          // swift-tools-version: 5.9
+          import PackageDescription
+          let package = Package(name: "Shop", platforms: [.iOS(.v14), .macOS(.v11)],
+              dependencies: [.package(url: "https://github.com/amarwave/amarwave-swift-calls", from: "1.0.0")],
+              targets: [.target(name: "Shop", dependencies: [.product(name: "AmarWaveCalls", package: "amarwave-swift-calls")])])
+          P
+          echo 'import AmarWaveCalls' > Sources/Shop/Shop.swift
+          swift build 2>&1 | tail -5
+          swift package show-dependencies | head -8
