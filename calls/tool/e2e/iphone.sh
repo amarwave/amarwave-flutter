@@ -4,7 +4,7 @@ set -eo pipefail
 here=$(cd "$(dirname "$0")" && pwd); cd "${RUNNER_TEMP:-/tmp}"
 HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet livekit livekit-cli
 livekit-server --dev > media.log 2>&1 &
-node "$here/server.mjs" > server.log 2>&1 &
+node "$here/server.mjs" >> server.log 2>&1 &
 trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
 sleep 2
 UDID=$(xcrun simctl list devices available -j | node -p "Object.entries(JSON.parse(require('fs').readFileSync(0)).devices).filter(([k]) => k.includes('iOS-18')).flatMap(([, d]) => d).filter((d) => d.name.startsWith('iPhone')).at(-1).udid")
@@ -15,14 +15,20 @@ lk room join --url ws://localhost:7880 --api-key devkey --api-secret secret --id
 id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' Runner.app/Info.plist)
 xcrun simctl install booted Runner.app
 xcrun simctl privacy booted grant microphone "$id"
-for start in 1 2; do
-  echo "start $start after $SECONDS s"
+reports=~/Library/Logs/DiagnosticReports
+hung() { grep -lq 'ReportRPCTimeout' $reports/Runner*.ips 2> /dev/null; } # the simulator's own sound service did not answer
+for start in 1 2; do for try in 1 2 3; do
+  cp server.log before.log
+  echo "start $start, try $try after $SECONDS s, load $(sysctl -n vm.loadavg)"
   xcrun simctl launch --terminate-running-process booted "$id"
   for _ in $(seq 120); do
+    hung && break
     [ "$(grep -c '^look' server.log)" = $start ] && [ ! -f shot-$start.png ] && xcrun simctl io booted screenshot shot-$start.png > /dev/null 2>&1
     [ "$(grep -cE '^(done|FAILED)' server.log)" = $start ] && break; sleep 1
   done
-done
+  hung && [ $try -lt 3 ] || break
+  echo 'The sound service of the simulator hung. Again.'; cat server.log; cat before.log > server.log; rm $reports/Runner*.ips; sleep 30
+done; done
 for report in ~/Library/Logs/DiagnosticReports/Runner*.ips; do
   [ -f "$report" ] && node "$here/crash.mjs" "$report" || echo 'no crash'
 done
