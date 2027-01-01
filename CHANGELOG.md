@@ -2,6 +2,12 @@
 
 All notable changes to the AmarWave Dart/Flutter SDK will be documented in this file.
 
+## 1.7.0
+
+- Audio and video calls, with the new package [`amarwave_calls`](https://pub.dev/packages/amarwave_calls).
+- `beams.start(null, 'ios')`: an iPhone that only rings for calls needs no Firebase token.
+- New: `apiUrl`, the address of the HTTP API.
+
 ## 1.6.0
 
 - The client never gives up. Before, it stopped after 5 failed tries and stayed offline. `maxRetries` still sets a limit; its default is now 0, no limit.

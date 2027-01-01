@@ -35,11 +35,14 @@ class BeamsException implements Exception {
 class _Saved extends BeamsState {
   final String token;
   final String fcmToken;
+
+  /// The address of an iPhone for calls.
+  final String? voipToken;
   final String platform;
   final int savedAt;
 
   const _Saved(super.deviceId, super.userId, super.interests, this.token,
-      this.fcmToken, this.platform, this.savedAt);
+      this.fcmToken, this.voipToken, this.platform, this.savedAt);
 }
 
 /// Push notifications for this app. They arrive also when the app is closed.
@@ -55,12 +58,17 @@ class Beams {
   /// Known devices tell the server once a day that they still exist.
   static const _refresh = Duration(days: 1);
 
+  /// So long Apple may take to give the address for calls.
+  static const _callTokenWait = Duration(seconds: 20);
+
   final String _apiOrigin;
   final String _appKey;
   final BeamsStorage _storage;
   final String? _authEndpoint;
   final Map<String, String> _authHeaders;
   Future<void> _queue = Future.value();
+  String? _voip;
+  final _voipCame = Completer<void>();
 
   /// Use `aw.beams()`.
   Beams(this._apiOrigin, this._appKey, this._storage, this._authEndpoint,
@@ -73,15 +81,28 @@ class Beams {
 
   /// Save this device. Call it each time the app starts, and when Firebase
   /// gives a new token. [platform] is `'android'` or `'ios'`.
-  Future<BeamsState> start(String fcmToken, String platform) => _run(() async {
+  ///
+  /// An iPhone that only rings for calls needs no Firebase: pass `null`, after
+  /// `AmarWaveCalls()` of the package `amarwave_calls`. With both, this device
+  /// gets notifications and calls.
+  Future<BeamsState> start(String? fcmToken, String platform) => _run(() async {
+        if (fcmToken == null || fcmToken.isEmpty) {
+          if (platform != 'ios') {
+            throw const BeamsException('Pass the token of Firebase.');
+          }
+          await _voipCame.future.timeout(_callTokenWait,
+              onTimeout: () => throw const BeamsException(
+                  'This iPhone got no address for calls. Create AmarWaveCalls first, and see the guide.'));
+        }
         final saved = await _load();
         final now = DateTime.now().millisecondsSinceEpoch;
         if (saved != null &&
-            saved.fcmToken == fcmToken &&
+            saved.fcmToken == (fcmToken ?? '') &&
+            !_newVoip(saved) &&
             now - saved.savedAt < _refresh.inMilliseconds) {
           return saved;
         }
-        return _save(saved, fcmToken, platform);
+        return _save(saved, fcmToken ?? '', platform);
       });
 
   /// Follow an interest (a topic such as "news").
@@ -139,7 +160,24 @@ class Beams {
         await _storage.write(_storageKey, null);
       });
 
+  /// @internal The address of this iPhone for calls came, or is a new one.
+  void setCallToken(String token) {
+    _voip = token;
+    if (!_voipCame.isCompleted) _voipCame.complete();
+    _run(() async {
+      final saved = await _load(); // start() may have been before
+      if (saved != null && saved.platform == 'ios' && _newVoip(saved)) {
+        await _save(saved, saved.fcmToken, 'ios');
+      }
+    }).catchError((Object e) {
+      // ignore: avoid_print
+      print('[AmarWave] This iPhone does not ring while the app is closed: $e');
+    });
+  }
+
   // ── Internal ───────────────────────────────────────────────────────────────
+
+  bool _newVoip(_Saved saved) => _voip != null && _voip != saved.voipToken;
 
   Future<void> _report(Map<String, dynamic> data, String event) async {
     final report = data['amarwave_report'];
@@ -152,12 +190,14 @@ class Beams {
   }
 
   Future<_Saved> _save(_Saved? saved, String fcmToken, String platform) async {
+    final voipToken = platform == 'ios' ? _voip ?? saved?.voipToken : null;
     final device = await _post('/devices', {
-      'fcm_token': fcmToken,
+      if (fcmToken.isNotEmpty) 'fcm_token': fcmToken,
+      if (voipToken != null) 'voip_token': voipToken,
       'platform': platform,
       if (saved != null) ...{'device_id': saved.deviceId, 'token': saved.token},
     });
-    return _store(device, saved?.token ?? '', fcmToken, platform);
+    return _store(device, saved?.token ?? '', fcmToken, voipToken, platform);
   }
 
   /// Change the device. A device that the server deleted is saved again first.
@@ -165,7 +205,7 @@ class Beams {
       Future<Map<String, dynamic>> Function(String deviceId) body) async {
     Future<_Saved> post(_Saved s, String path, Map<String, dynamic> change) async =>
         _store(await _post('/devices/${s.deviceId}/$path', {'token': s.token, ...change}),
-            s.token, s.fcmToken, s.platform);
+            s.token, s.fcmToken, s.voipToken, s.platform);
 
     final saved = await _need();
     try {
@@ -246,6 +286,7 @@ class Beams {
           (o['interests'] as List).cast<String>(),
           o['token'] as String,
           o['fcmToken'] as String,
+          o['voipToken'] as String?,
           o['platform'] as String,
           o['savedAt'] as int);
     } catch (_) {
@@ -254,7 +295,7 @@ class Beams {
   }
 
   Future<_Saved> _store(Map<String, dynamic> device, String token,
-      String fcmToken, String platform) async {
+      String fcmToken, String? voipToken, String platform) async {
     final user = device['user_id'] as String?;
     final saved = _Saved(
         device['device_id'] as String,
@@ -262,6 +303,7 @@ class Beams {
         (device['interests'] as List? ?? const []).cast<String>(),
         device['token'] as String? ?? token,
         fcmToken,
+        voipToken,
         platform,
         DateTime.now().millisecondsSinceEpoch);
     await _storage.write(
@@ -272,6 +314,7 @@ class Beams {
           'interests': saved.interests,
           'token': saved.token,
           'fcmToken': saved.fcmToken,
+          'voipToken': saved.voipToken,
           'platform': saved.platform,
           'savedAt': saved.savedAt,
         }));

@@ -63,6 +63,7 @@ class FakeServer {
         devices[id] = device;
       }
       device['fcm'] = '${req['platform']}:${req['fcm_token']}';
+      device['voip'] = req['voip_token'];
       return (200, {'data': {...view(device), if (!known) 'token': 'secret'}});
     }
     final device = devices[parts[1]];
@@ -146,5 +147,35 @@ void main() {
     await again.opened({'amarwave_report': 'wrong'});
     await again.opened({'url': '/from-somebody-else'});
     expect(server.reports, ['c1 opened', 'c1 delivered', 'wrong opened']);
+  });
+
+  test('an iPhone that only rings for calls needs no Firebase', () async {
+    final server = FakeServer(await HttpServer.bind('127.0.0.1', 0));
+    addTearDown(() => server.http.close(force: true));
+    AmarWave make() => AmarWave(
+        AmarWaveConfig(appKey: 'KEY', apiHost: '127.0.0.1', apiPort: server.http.port));
+    final aw = make();
+    expect(aw.apiUrl, 'http://127.0.0.1:${server.http.port}');
+    final storage = MemoryStorage();
+    final beams = aw.beams(storage: storage);
+    await expectLater(beams.start(null, 'android'), throwsA(isA<BeamsException>()));
+    final started = beams.start(null, 'ios');
+    await pumpEventQueue();
+    expect(server.calls, 0, reason: 'waits for Apple');
+    aw.setCallToken('aa11');
+    expect((await started).deviceId, '1');
+    expect((server.devices['1']!['fcm'], server.devices['1']!['voip']), ('ios:null', 'aa11'));
+
+    // After a restart nothing is asked. A new address is sent, also without start()
+    final later = make()..setCallToken('aa11');
+    final again = later.beams(storage: storage);
+    await again.start(null, 'ios');
+    expect(server.calls, 1);
+    later.setCallToken('bb22');
+    await again.addInterest('news');
+    expect(server.devices['1']!['voip'], 'bb22');
+    await again.start('fcm', 'ios');
+    expect((server.devices['1']!['fcm'], server.devices['1']!['voip']), ('ios:fcm', 'bb22'));
+    expect(server.devices.length, 1);
   });
 }

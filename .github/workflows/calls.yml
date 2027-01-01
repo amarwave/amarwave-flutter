@@ -1,0 +1,105 @@
+name: Calls
+
+on:
+  push:
+    branches: [main, calls]
+    paths: ["calls/**", "lib/**", ".github/workflows/calls.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter --version && flutter pub get && flutter analyze && dart test
+      - run: flutter pub get && flutter analyze && flutter test
+        working-directory: calls
+
+  android:
+    name: Android app
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: bash calls/tool/e2e/app.sh android
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: "${{ runner.temp }}/calltest.apk", retention-days: 3 }
+
+  android-calls:
+    name: Calls in the emulator
+    needs: android
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { net: [udp, tcp] }
+    timeout-minutes: 30
+    env: { NET: "${{ matrix.net }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: android, path: "${{ runner.temp }}" }
+      - run: |
+          cd "$RUNNER_TEMP"; for tool in livekit/releases/download/v1.14.1/livekit_1.14.1 livekit-cli/releases/download/v3.0.2/lk_3.0.2; do
+            curl -fsSL --retry 5 --retry-all-errors "https://github.com/livekit/${tool}_linux_amd64.tar.gz" | sudo tar -xz -C /usr/local/bin
+          done
+          livekit-server --version && lk --version
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
+          script: bash calls/tool/e2e/android.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "android-pictures-${{ matrix.net }}", path: "${{ runner.temp }}/shot-*.png", retention-days: 3 }
+
+  iphone:
+    name: App for the ${{ matrix.for }}
+    strategy:
+      fail-fast: false
+      matrix:
+        for: [simulator, iphone]
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: bash calls/tool/e2e/app.sh ${{ matrix.for }}
+      - if: matrix.for == 'simulator'
+        uses: actions/upload-artifact@v4
+        with: { name: simulator, path: "${{ runner.temp }}/calltest.tgz", retention-days: 3 }
+
+  # On another Mac, with iOS 18: the simulator of iOS 26 is too slow on these computers.
+  iphone-calls:
+    name: Calls in the simulator
+    needs: iphone
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix: { net: [udp, tcp] }
+    timeout-minutes: 30
+    env: { NET: "${{ matrix.net }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: simulator, path: "${{ runner.temp }}" }
+      - run: tar -xzf "$RUNNER_TEMP/calltest.tgz" -C "$RUNNER_TEMP" && bash calls/tool/e2e/iphone.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "iphone-pictures-${{ matrix.net }}", path: "${{ runner.temp }}/shot-*.png", retention-days: 3 }
