@@ -36,17 +36,17 @@ void main() {
     call.addListener(() => told++);
     x.news(version: 3, people: both);
     x.news(version: 2); // came too late
-    expect((call.people['sara'], told), (PersonState.joined, 1));
+    expect([call.people['sara'], told], [PersonState.joined, 1]);
     await expectLater(x.calls.start(['nila']), problem('call already'));
 
     await call.hangUp();
     expect(await call.ended, 'hung up');
-    expect((x.posts.last.$1, '${x.posts.last.$2}'), ('$api/c1/leave', '{user_id: ali, key: KEY}'));
+    expect([x.posts.last.$1, '${x.posts.last.$2}'], ['$api/c1/leave', '{user_id: ali, key: KEY}']);
     expect(room.closed && x.media.allStopped, isTrue);
     expect(x.calls.current, isNull);
     x.news(version: 4, ended: 'hung up');
     expect(x.calls.current, isNull);
-    expect((x.phone.started, x.phone.stopped), (1, 1));
+    expect([x.phone.started, x.phone.stopped], [1, 1]);
     expect(x.phone.over, [('c1', 'hung up')]);
   });
 
@@ -58,7 +58,7 @@ void main() {
     ]) {
       final x = World()..media.deny = deny;
       await expectLater(x.calls.start(['sara']), problem(text));
-      expect((x.posts, x.calls.current), (isEmpty, null));
+      expect([x.posts, x.calls.current], [isEmpty, null]);
     }
     final x = World()..media.denyCamera = true;
     await expectLater(x.calls.start(['sara'], video: true), problem('camera is not allowed'));
@@ -73,7 +73,7 @@ void main() {
     await expectLater(strange.calls.start(['sara']), problem('authorizeCall'));
     final aw = World(reply: (url) async => url == auth ? null : (409, {'message': 'you are in another call'}));
     await expectLater(aw.calls.start(['sara']), problem('another call', 409));
-    expect((aw.media.allStopped, aw.calls.current), (true, null));
+    expect([aw.media.allStopped, aw.calls.current], [true, null]);
     final gone = World(reply: (_) => throw Exception('no network'));
     await expectLater(gone.calls.start(['sara']), problem('cannot be reached'));
   });
@@ -82,7 +82,7 @@ void main() {
     final x = World(
         reply: (url) async => url == auth ? null : (200, {'data': {'call': view(ended: 'busy'), 'pass': null}}));
     final call = await x.calls.start(['sara']);
-    expect((call.state, call.endReason, await call.ended), (CallState.ended, 'busy', 'busy'));
+    expect([call.state, call.endReason, await call.ended], [CallState.ended, 'busy', 'busy']);
     expect(x.media.allStopped, isTrue);
   });
 
@@ -94,7 +94,7 @@ void main() {
         return null;
       };
       final call = await x.calls.start(['sara']);
-      expect((call.people['sara'], call.endReason), (PersonState.joined, ended));
+      expect([call.people['sara'], call.endReason], [PersonState.joined, ended]);
       expect(x.media.rooms.length, ended == null ? 1 : 0);
       expect(x.media.allStopped, ended != null);
     }
@@ -105,7 +105,7 @@ void main() {
     late AmarWaveCall call;
     x.calls.onIncoming = (c) => call = c;
     x.ring();
-    expect((call.from, call.state, call.video), ('sara', CallState.incoming, false));
+    expect([call.from, call.state, call.video], ['sara', CallState.incoming, false]);
     expect(x.phone.quiet, ['c1']);
     final accepting = call.accept();
     await expectLater(call.accept(), problem('not ringing')); // a second press
@@ -135,7 +135,7 @@ void main() {
       final x = World()..ring();
       final call = x.calls.current!;
       x.news(by: 'sara', version: 2, people: people, ended: ended);
-      expect((call.endReason, x.calls.current), (reason, null));
+      expect([call.endReason, x.calls.current], [reason, null]);
     }
     final x = World()..ring();
     await x.calls.current!.reject();
@@ -231,9 +231,9 @@ void main() {
     await settle();
     final room = x.media.rooms.single..muted['sara'] = false;
     await call.mute();
-    expect((call.muted, call.isMuted('sara')), (true, false));
+    expect([call.muted, call.isMuted('sara')], [true, false]);
     await call.unmute();
-    expect((room.microphones, x.phone.showsMuted), ([false, true], [true, false]));
+    expect([room.microphones, x.phone.showsMuted], [[false, true], [true, false]]);
     await call.add(['nila']);
     expect('${x.posts[x.posts.length - 2].$2}', '{to: [nila], video: false, call_id: c1}');
     await call.muteUser('sara');
@@ -251,7 +251,7 @@ void main() {
     final x = World(notification: null, ringing: null);
     await x.calls.start(['sara']);
     await settle();
-    expect((x.phone.notification, x.phone.texts), (null, null));
+    expect([x.phone.notification, x.phone.texts], [null, null]);
     x.calls.current!.end('ended');
     x.ring();
     expect(x.phone.rings, isEmpty, reason: 'the app rings by itself');
@@ -275,12 +275,12 @@ void main() {
     final cameras = room.cameras; // on since the start
     expect(call.picture('ali'), isNotNull);
     x.phone.seen(true);
-    expect((cameras, call.picture('ali')), ([true], null)); // not at once
+    expect([cameras, call.picture('ali')], [[true], null]); // not at once
     await t.pump(const Duration(seconds: 2));
     expect(cameras, [true, false]);
     x.phone.seen(false);
     await t.pump();
-    expect((cameras, call.cameraIsOn), ([true, false, true], true));
+    expect([cameras, call.cameraIsOn], [[true, false, true], true]);
     // Back before it was off: start it again, as the phone has taken it.
     x.phone.seen(true);
     x.phone.seen(false);
@@ -305,7 +305,7 @@ void main() {
     x.phone.seen(true);
     await t.pump();
     await t.pump(const Duration(seconds: 2));
-    expect((call.state, x.media.rooms.single.cameras), (CallState.connected, [true, false]));
+    expect([call.state, x.media.rooms.single.cameras], [CallState.connected, [true, false]]);
     x.phone.seen(false);
     await t.pump();
     expect(x.media.rooms.single.cameras, [true, false, true]);
@@ -316,13 +316,13 @@ void main() {
     final x = World();
     final call = await x.calls.start(['sara'], video: true);
     await settle();
-    expect((call.speaker, call.frontCamera, x.media.speakers), (true, true, [(true, false)]));
+    expect([call.speaker, call.frontCamera, x.media.speakers], [true, true, [(true, false)]]);
     await call.switchCamera();
-    expect((call.frontCamera, x.media.rooms.single.fronts), (false, [false]));
+    expect([call.frontCamera, x.media.rooms.single.fronts], [false, [false]]);
     await call.setSpeaker(false);
-    expect((call.speaker, x.media.speakers.last), (false, (false, false)));
+    expect([call.speaker, x.media.speakers.last], [false, (false, false)]);
     await call.setSpeaker(true);
-    expect((call.speaker, x.media.speakers.last), (true, (true, true)));
+    expect([call.speaker, x.media.speakers.last], [true, (true, true)]);
     x.phone.earpiece = false; // a tablet
     await call.setSpeaker(false);
     expect(call.speaker, isTrue);
@@ -339,7 +339,7 @@ void main() {
       await expectLater(call.cameraOn(), problem('changeToVideo'));
       x.news(version: 2, video: true);
       await settle();
-      expect((call.video, call.speaker), (true, !headset));
+      expect([call.video, call.speaker], [true, !headset]);
       expect(x.media.speakers.last, (true, false), reason: 'a headset goes before it');
       await call.cameraOn();
       expect(x.media.rooms.single.published.last, isA<FakeCamera>());
@@ -354,19 +354,19 @@ void main() {
     x.calls.onIncoming = (c) => seen.add(c.state);
     x.ring();
     await settle();
-    expect((x.phone.rings, seen), (['c1'], []), reason: 'no second ringing in the app');
+    expect([x.phone.rings, seen], [['c1'], []], reason: 'no second ringing in the app');
     x.phone
       ..answered = answeredCall()
       ..answer();
     await settle();
     final call = x.calls.current!;
-    expect((seen, call.state, x.media.byPhone), ([CallState.connecting], CallState.connected, [true]));
+    expect([seen, call.state, x.media.byPhone], [[CallState.connecting], CallState.connected, [true]]);
     final room = x.media.rooms.single;
     x.phone.mute(true);
     await settle();
-    expect((room.microphones, x.phone.showsMuted), ([false], []), reason: 'muted on the lock screen');
+    expect([room.microphones, x.phone.showsMuted], [[false], []], reason: 'muted on the lock screen');
     await call.unmute();
-    expect((room.microphones, x.phone.showsMuted), ([false, true], [false]));
+    expect([room.microphones, x.phone.showsMuted], [[false, true], [false]]);
     x.phone.hangUp();
     await settle();
     expect(x.phone.over, [('c1', 'hung up')]);
@@ -380,7 +380,7 @@ void main() {
     expect(seen, isEmpty);
     x.phone.waiting!.single(true);
     await settle();
-    expect((seen, x.phone.quiet), ([CallState.incoming], ['c1']));
+    expect([seen, x.phone.quiet], [[CallState.incoming], ['c1']]);
     x.calls.current!.end('missed');
   });
 
@@ -392,14 +392,14 @@ void main() {
     x.news(by: 'sara', version: 2, people: both);
     x.phone.waiting!.single(true);
     await settle();
-    expect((x.phone.over, seen, x.calls.current), ([('c1', 'answered on another device')], [], null));
+    expect([x.phone.over, seen, x.calls.current], [[('c1', 'answered on another device')], [], null]);
   });
 
   test('the answer started the app: also before the user is signed in', () async {
     final x = World(answered: answeredCall(), reply: accepted())..aw.user.id = null;
     await settle();
     final call = x.calls.current!;
-    expect((call.state, call.from, call.me), (CallState.connected, 'sara', 'ali'));
+    expect([call.state, call.from, call.me], [CallState.connected, 'sara', 'ali']);
     expect('${x.posts.single.$2}', '{user_id: ali, key: PUSHKEY}');
     AmarWaveCall? told;
     x.calls.onIncoming = (c) => told = c;
@@ -412,11 +412,11 @@ void main() {
     final x = World(answered: answeredCall(video: true), reply: accepted(video: true))..phone.hidden = true;
     await settle();
     final call = x.calls.current!, room = x.media.rooms.single;
-    expect((call.state, call.video, room.published), (CallState.connected, true, [isA<FakeMicrophone>()]));
+    expect([call.state, call.video, room.published], [CallState.connected, true, [isA<FakeMicrophone>()]]);
     x.phone.hidden = false;
     x.phone.seen(false);
     await settle();
-    expect((room.published.length, call.cameraIsOn), (2, true));
+    expect([room.published.length, call.cameraIsOn], [2, true]);
     await call.hangUp();
   });
 
@@ -429,7 +429,7 @@ void main() {
     await settle();
     final room = x.media.rooms.single;
     expect((room.published.single as FakeMicrophone).wasMuted, isTrue);
-    expect((x.calls.current!.muted, room.microphones), (true, []));
+    expect([x.calls.current!.muted, room.microphones], [true, []]);
     await x.calls.current!.hangUp();
   });
 
@@ -437,14 +437,14 @@ void main() {
     for (final (status, reason) in [(410, 'missed'), (409, 'answered on another device'), (500, 'could not connect')]) {
       final x = World(answered: answeredCall(), reply: (_) async => (status, {}));
       await settle();
-      expect((x.phone.over, x.calls.current, x.media.allStopped), ([('c1', reason)], null, true));
+      expect([x.phone.over, x.calls.current, x.media.allStopped], [[('c1', reason)], null, true]);
     }
   });
 
   test('another user signed in, or another call runs: the phone does not go on showing the call', () async {
     final x = World(answered: answeredCall())..aw.user.id = 'nila';
     await settle();
-    expect((x.phone.over, x.posts), ([('c1', 'ended')], isEmpty));
+    expect([x.phone.over, x.posts], [[('c1', 'ended')], isEmpty]);
     final y = World(reply: (url) async => url == api ? pass(id: 'c9') : null);
     final call = await y.calls.start(['sara']);
     await settle();
@@ -452,6 +452,6 @@ void main() {
       ..answered = answeredCall()
       ..answer();
     await settle();
-    expect((y.phone.refused, call.state), (['c1'], CallState.connected));
+    expect([y.phone.refused, call.state], [['c1'], CallState.connected]);
   });
 }

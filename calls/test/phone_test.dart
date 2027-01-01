@@ -43,7 +43,7 @@ void main() {
       app(s);
     }
     phone.whenShown(call, 'ali', rang.add);
-    expect((rang, phone.isHidden), ([false], false));
+    expect([rang, phone.isHidden], [[false], false]);
     for (final s in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
       app(s);
     }
@@ -113,8 +113,8 @@ void main() {
     await say('token', 'bb22');
     expect(heard, ['aa11', 'answered', true, 'hangUp', 'bb22']);
     final it = (await phone.takeAnswered())!;
-    expect((it.user, it.call.by, it.call.video, it.call.version, it.call.people['ali']),
-        ('ali', 'sara', true, 3, PersonState.ringing));
+    expect([it.user, it.call.by, it.call.video, it.call.version, it.call.people['ali']],
+        ['ali', 'sara', true, 3, PersonState.ringing]);
     debugDefaultTargetPlatformOverride = null;
   });
 
