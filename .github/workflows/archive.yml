@@ -1,0 +1,31 @@
+name: Archive of amarwave_calls
+
+# The first version of a package goes to pub.dev by hand, from this file.
+on:
+  push:
+    branches: [calls]
+    paths: [".github/workflows/archive.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  archive:
+    name: Check and pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: "3.x", channel: stable }
+      - working-directory: calls
+        run: |
+          rm pubspec_overrides.yaml # with amarwave from pub.dev
+          flutter pub get && flutter analyze && flutter test
+          git config user.email test@example.com && git config user.name test && git commit -qam pack
+          flutter pub publish --dry-run
+          dart pub publish --to-archive="$RUNNER_TEMP/amarwave_calls-1.0.0.tar.gz"
+          tar -tzf "$RUNNER_TEMP/amarwave_calls-1.0.0.tar.gz" && sha256sum "$RUNNER_TEMP"/amarwave_calls-1.0.0.tar.gz
+          dart pub publish --help | grep -A2 archive
+      - uses: actions/upload-artifact@v4
+        with: { name: amarwave_calls, path: "${{ runner.temp }}/amarwave_calls-1.0.0.tar.gz", retention-days: 30 }
