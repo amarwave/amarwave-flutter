@@ -25,6 +25,5 @@ jobs:
           flutter pub publish --dry-run
           dart pub publish --to-archive="$RUNNER_TEMP/amarwave_calls-1.0.0.tar.gz"
           tar -tzf "$RUNNER_TEMP/amarwave_calls-1.0.0.tar.gz" && sha256sum "$RUNNER_TEMP"/amarwave_calls-1.0.0.tar.gz
-          dart pub publish --help | grep -A2 archive
       - uses: actions/upload-artifact@v4
         with: { name: amarwave_calls, path: "${{ runner.temp }}/amarwave_calls-1.0.0.tar.gz", retention-days: 30 }
