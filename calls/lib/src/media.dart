@@ -124,13 +124,17 @@ class MediaRoom {
   lk.TrackPublication? _find(String user, lk.TrackSource source) =>
       _room.getParticipantByIdentity(user)?.getTrackPublicationBySource(source);
 
-  bool isMuted(String user) => _find(user, lk.TrackSource.microphone)?.muted ?? true;
+  bool isMuted(String user) => _isOff(_find(user, lk.TrackSource.microphone));
+
+  /// The own track knows it at once, its publication a moment later.
+  bool _isOff(lk.TrackPublication? it) =>
+      (it is lk.LocalTrackPublication ? it.track?.muted : null) ?? it?.muted ?? true;
 
   /// Was the camera of this user ever on?
   bool hasCamera(String user) => _find(user, lk.TrackSource.camera) != null;
 
   /// Is it on now?
-  bool showsCamera(String user) => !(_find(user, lk.TrackSource.camera)?.muted ?? true);
+  bool showsCamera(String user) => !_isOff(_find(user, lk.TrackSource.camera));
 
   lk.VideoTrack? picture(String user) => showsCamera(user)
       ? _find(user, lk.TrackSource.camera)?.track as lk.VideoTrack?

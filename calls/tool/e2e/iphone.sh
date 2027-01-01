@@ -23,7 +23,9 @@ for start in 1 2; do
     [ "$(grep -cE '^(done|FAILED)' server.log)" = $start ] && break; sleep 1
   done
 done
-ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | grep Runner || echo 'no crash'
+for report in ~/Library/Logs/DiagnosticReports/Runner*.ips; do
+  [ -f "$report" ] && node "$here/crash.mjs" "$report" || echo 'no crash'
+done
 cat server.log; tail -5 sara.log; tail -15 media.log | cut -c1-300
 xcrun simctl spawn booted log show --last 3m --style compact --predicate 'process == "Runner" AND (eventMessage CONTAINS "AmarWave" OR eventMessage CONTAINS "flutter:" OR messageType == fault)' | cut -c1-300 | tail -40
 [ "$(grep -c '^done' server.log)" = 2 ]
